@@ -6,28 +6,37 @@ namespace OnlyPuzzle
 {
     /// <summary>
     /// Only Puzzle 의 시작 화면 전체를 코드로 만든다.
-    /// - 게임 시작: "시작하시겠습니까?" 확인창이 계속 뜬다 (예/아니오 위치는 매번 랜덤)
+    /// - 게임 시작: "시작하시겠습니까?" 확인창이 계속 뜬다 (예/아니오 위치는 매번 랜덤, 아니오는 처음 화면으로)
     /// - 설정: 볼륨은 100 단계, 한 번 누를 때마다 1씩 바뀌고 ▼/▲ 버튼 위치가 서로 바뀐다
     /// </summary>
     public class OnlyPuzzleBootstrap : MonoBehaviour
     {
         const string VolumeKey = "OnlyPuzzle.Volume";
 
-        [Header("게임 시작 확인창이 뜨는 횟수")]
-        [SerializeField] int confirmCount = 7;
-
         [Header("처음 볼륨 (0~100)")]
         [SerializeField] int startingVolume = 100;
 
         static readonly string[] StartMessages =
         {
-            "게임을 시작하시겠습니까?",
-            "정말 시작하시겠습니까?",
-            "정말로 정말 시작하시겠습니까?",
-            "다시 한 번 확인합니다.\n시작하시겠습니까?",
-            "이 선택은 되돌릴 수 없습니다.\n계속하시겠습니까?",
-            "마지막으로 묻겠습니다.\n시작하시겠습니까?",
-            "진짜 마지막입니다.\n정말 시작하시겠습니까?",
+            "게임을 시작할까요?",
+            "정말 지금 게임을 시작할까요?",
+            "하다가 안꺼지게 플러그 잘 연결되어 있나요?",
+            "노트북이면 충전기는 연결된 거죠?",
+            "마우스 배터리는 넉넉한거 확인했죠?",
+            "키보드 키 빠진 건 없나요?",
+            "디스크 용량은 남아있나요?",
+            "헤드셋은 미리 꽂아놓으셨나요?",
+            "마우스 패드는 깔려있나요?",
+            "의자에 제대로 앉으셨나요?",
+            "손가락 스트레칭은 하셨나요?",
+            "모니터 밝기는 조절해놓으셨나요?",
+            "주변 조명은 너무 어둡진 않나요?",
+            "마우스 조작감은 확인했어요?",
+            "키보드 반응속도 설정 확인하셨나요?",
+            "오늘 컨디션은 괜찮으신가요?",
+            "화장실은 다녀오셨어요?",
+            "인터넷 연결 상태는 확인하셨나요?",
+            "..정말 게임을 지금 시작할까요?",
         };
 
         // 색상 (일부러 평범하고 깔끔하게)
@@ -161,23 +170,15 @@ namespace OnlyPuzzle
 
         void AskStart(int step)
         {
-            if (step >= confirmCount)
+            if (step >= StartMessages.Length)
             {
                 ShowGamePlaceholder();
                 return;
             }
 
-            string msg = StartMessages[Mathf.Min(step, StartMessages.Length - 1)];
-            ShowDialog(msg, "예", "아니오",
+            ShowDialog(StartMessages[step], "예", "아니오",
                        onYes: () => AskStart(step + 1),
-                       onNo: () => AskQuit(step));
-        }
-
-        void AskQuit(int step)
-        {
-            ShowDialog("정말 그만두시겠습니까?", "예", "아니오",
-                       onYes: ShowMainMenu,
-                       onNo: () => AskStart(step));
+                       onNo: ShowMainMenu);   // 아니오 = 바로 처음 화면으로
         }
 
         /// <summary>예/아니오 위치는 매번 랜덤. 색도 똑같아서 구분이 안 된다.</summary>
