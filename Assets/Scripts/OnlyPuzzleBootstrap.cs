@@ -235,10 +235,10 @@ namespace OnlyPuzzle
             UIKit.Place(volumeText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
                         new Vector2(0, -170), new Vector2(900, 90));
 
-            // 볼륨 바
+            // 볼륨 바 (보여주기만 하는 UI, 드래그 불가)
             var barBg = UIKit.Panel(box.transform, "Bar", BarBg);
-            UIKit.Place(barBg.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                        new Vector2(0, -290), new Vector2(900, 36));
+            UIKit.Place(barBg.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                        Vector2.zero, new Vector2(720, 44));
 
             var fill = UIKit.Panel(barBg.transform, "Fill", Accent);
             barFill = fill.rectTransform;
@@ -247,10 +247,10 @@ namespace OnlyPuzzle
             barFill.offsetMin = Vector2.zero;
             barFill.offsetMax = Vector2.zero;
 
-            // 볼륨 버튼 두 개 (위치가 서로 바뀐다)
-            downButton = UIKit.MakeButton(box.transform, "볼륨 낮추기", 44, Accent, Color.white,
+            // - / + 버튼 (양 끝에 있고, 누를 때마다 위치가 서로 바뀐다)
+            downButton = UIKit.MakeButton(box.transform, "-", 90, Accent, Color.white,
                                           () => OnVolumeClicked(-1));
-            upButton = UIKit.MakeButton(box.transform, "볼륨 높이기", 44, Accent, Color.white,
+            upButton = UIKit.MakeButton(box.transform, "+", 90, Accent, Color.white,
                                         () => OnVolumeClicked(+1));
             LayoutVolumeButtons();
 
@@ -275,13 +275,14 @@ namespace OnlyPuzzle
 
         void LayoutVolumeButtons()
         {
-            float downX = volumeButtonsSwapped ? 260f : -260f;
+            // 설정 상자(가로 1200) 양 끝에 최대한 멀리 떨어뜨려 둔다
+            float downX = volumeButtonsSwapped ? 475f : -475f;
             float upX = -downX;
 
             UIKit.Place((RectTransform)downButton.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                        new Vector2(downX, -90), new Vector2(440, 140));
+                        new Vector2(downX, 0), new Vector2(150, 150));
             UIKit.Place((RectTransform)upButton.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                        new Vector2(upX, -90), new Vector2(440, 140));
+                        new Vector2(upX, 0), new Vector2(150, 150));
         }
 
         void RefreshVolumeUI()
