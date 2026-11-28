@@ -18,7 +18,10 @@ namespace OnlyPuzzle
         [SerializeField] int startingVolume = 100;
 
         [Header("\"이미 있는 아이디입니다\"가 뜨는 횟수")]
-        [SerializeField] int idTakenCount = 10;
+        [SerializeField] int idTakenTimes = 9;
+
+        [Header("\"이미 사용 중인 닉네임입니다\"가 뜨는 횟수 (규칙을 다 통과한 뒤부터 센다)")]
+        [SerializeField] int nickTakenTimes = 3;
 
         [Header("약관 스크롤 속도 (작을수록 답답하다)")]
         [SerializeField] float termsScrollSensitivity = 4f;
@@ -57,7 +60,22 @@ namespace OnlyPuzzle
             "아이디가 너무 평범해서 이미 있습니다.",
             "이미 있는 아이디입니다.\n정말로 있습니다.",
             "이미 있는 아이디입니다.\n(1,204,332번째 사용자가 쓰고 있습니다)",
-            "마지막으로 말씀드립니다.\n이미 있는 아이디입니다.",
+        };
+
+        static readonly string[] NickTakenMessages =
+        {
+            "이미 사용 중인 닉네임입니다.",
+            "이 닉네임도 이미 사용 중입니다.\n(방금 누군가 사용했습니다)",
+            "이미 사용 중인 닉네임입니다.\n한 글자만 바꾸셔도 이미 있을 겁니다.",
+        };
+
+        // {0} 자리에 닉네임이 들어간다
+        static readonly string[] NickConfirmMessages =
+        {
+            "닉네임은 한 번 정하면\n바꿀 수 없습니다.\n「{0}」(으)로 정하시겠습니까?",
+            "정말 「{0}」(으)로\n하시겠습니까?",
+            "나중에 후회하지\n않으시겠습니까?",
+            "되돌릴 수 없습니다.\n정말 확실합니까?",
         };
 
         // 색상 (일부러 평범하고 깔끔하게)
@@ -79,6 +97,11 @@ namespace OnlyPuzzle
         Button downButton;
         Button upButton;
         bool volumeButtonsSwapped;
+
+        // 닉네임 화면 요소
+        InputField nickInput;
+        int nickTries;
+        int nickTakenShown;
 
         // 회원가입 / 로그인 화면 요소
         InputField idInput;
@@ -385,7 +408,7 @@ namespace OnlyPuzzle
             }
 
             // 아이디는 한동안 무조건 "이미 있는 아이디"
-            if (idAttempts < idTakenCount)
+            if (idAttempts < idTakenTimes)
             {
                 string msg = IdTakenMessages[Mathf.Min(idAttempts, IdTakenMessages.Length - 1)];
                 idAttempts++;
@@ -452,10 +475,82 @@ namespace OnlyPuzzle
         {
             if (idInput.text.Trim() == registeredId && pwInput.text == registeredPw)
             {
-                ShowGamePlaceholder();
+                ShowNickname();
                 return;
             }
             ShowNotice("아이디 또는 비밀번호가 일치하지 않습니다.");
+        }
+
+        // ---------------------------------------------------------------- 닉네임
+
+        void ShowNickname()
+        {
+            CloseModal();
+            UIKit.Clear(screenLayer);
+            nickTries = 0;
+            nickTakenShown = 0;
+
+            var bg = UIKit.Panel(screenLayer, "Background", Bg);
+            UIKit.Stretch(bg.rectTransform);
+
+            var title = UIKit.Label(screenLayer, "닉네임 설정", 64, Ink);
+            UIKit.PlaceTopLeft(title.rectTransform, 360, 40, 1200, 100);
+
+            nickInput = AddField("닉네임", "사용할 닉네임을 입력하세요", 300, false);
+
+            var hint = UIKit.Label(screenLayer, "닉네임은 한 번 정하면 바꿀 수 없습니다.", 32, Sub);
+            UIKit.PlaceTopLeft(hint.rectTransform, 460, 530, 1000, 50);
+
+            var ok = UIKit.MakeButton(screenLayer, "확인", 52, Accent, Color.white, OnNicknamePressed);
+            UIKit.PlaceTopLeft((RectTransform)ok.transform, 700, 700, 520, 130);
+
+            triesLabel = UIKit.Label(screenLayer, "닉네임 시도 0회", 32, Sub);
+            UIKit.PlaceTopLeft(triesLabel.rectTransform, 660, 850, 600, 50);
+        }
+
+        void OnNicknamePressed()
+        {
+            nickTries++;
+            triesLabel.text = $"닉네임 시도 {nickTries}회";
+
+            string nick = nickInput.text;   // 공백도 규칙에 걸리도록 Trim 하지 않는다
+
+            // 규칙은 한 번에 하나씩
+            string problem = NicknameChecker.Check(nick, registeredId);
+            if (problem != null)
+            {
+                ShowNotice(problem);
+                return;
+            }
+
+            // 규칙을 다 통과해도 한동안은 "이미 사용 중"
+            if (nickTakenShown < nickTakenTimes)
+            {
+                string msg = NickTakenMessages[Mathf.Min(nickTakenShown, NickTakenMessages.Length - 1)];
+                nickTakenShown++;
+                ShowNotice(msg);
+                return;
+            }
+
+            AskNickConfirm(nick, 0);
+        }
+
+        void AskNickConfirm(string nick, int step)
+        {
+            if (step >= NickConfirmMessages.Length)
+            {
+                ShowNotice($"닉네임이 「{nick}」(으)로\n설정되었습니다.\n(이 닉네임은 게임에서 사용되지 않습니다)",
+                           ShowGamePlaceholder);
+                return;
+            }
+
+            ShowDialog(string.Format(NickConfirmMessages[step], nick), "예", "아니오",
+                       onYes: () => AskNickConfirm(nick, step + 1),
+                       onNo: () =>
+                       {
+                           CloseModal();
+                           nickInput.text = "";   // 아니오를 누르면 처음부터
+                       });
         }
 
         /// <summary>확인 버튼 하나짜리 알림창.</summary>
