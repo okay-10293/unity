@@ -114,7 +114,7 @@ namespace OnlyPuzzle
         };
 
         const int InsertAfterIndex = 6;   // 제7조 바로 다음에 제7.5조를 끼워 넣는다
-        const int HiddenIndex = 23;       // 제24조 (면책) 안에 "동의합니다" 숨김
+        const int HiddenIndex = 33;       // 제34조 (날씨) 안에 "동의합니다" 숨김
 
         /// <summary>조항 하나당 항목 하나. (Text 하나에 너무 많은 글자가 들어가지 않도록 나눈다)</summary>
         public static List<TermsArticle> BuildArticles()
@@ -148,7 +148,7 @@ namespace OnlyPuzzle
                     result.Add(new TermsArticle
                     {
                         Text = "<b>제7.5조 (동의 방법)</b>\n" +
-                               "① 이용자는 제24조에 있는 “동의합니다” 글씨를 눌러주세요.\n" +
+                               "① 이용자는 제34조에 있는 “동의합니다” 글씨를 눌러주세요.\n" +
                                "② 해당 글씨는 눈에 잘 띄지 않을 수 있으며, 이는 개발자의 의도입니다."
                     });
                 }
