@@ -16,8 +16,8 @@ namespace OnlyPuzzle
         [Header("처음 볼륨 (0~100)")]
         [SerializeField] int startingVolume = 100;
 
-        [Header("약관 스크롤 속도 (작을수록 내리기 힘들다)")]
-        [SerializeField] float scrollSensitivity = 12f;
+        [Header("약관 스크롤 속도 (작을수록 답답하다)")]
+        [SerializeField] float termsScrollSensitivity = 4f;
 
         static readonly string[] StartMessages =
         {
@@ -63,7 +63,9 @@ namespace OnlyPuzzle
         bool volumeButtonsSwapped;
 
         // 이용약관 화면 요소
-        Button agreeButton;
+        Button noticeButton;      // 맨 아래에 가면 "약관 7.5조를 따라주세요"로 바뀌는 버튼 (눌러도 아무 일 없음)
+        Text noticeLabel;
+        bool reachedEnd;
         ScrollRect termsScroll;
 
         void Awake()
@@ -80,9 +82,18 @@ namespace OnlyPuzzle
 
         void Update()
         {
-            // 약관을 맨 아래까지 내려야 "동의합니다"가 눌린다
-            if (agreeButton != null && termsScroll != null)
-                agreeButton.interactable = termsScroll.verticalNormalizedPosition <= 0.001f;
+            // 맨 아래까지 내리면 "동의합니다"가 사라지고 "약관 7.5조를 따라주세요"로 바뀐다
+            if (noticeButton != null && termsScroll != null && noticeLabel != null)
+            {
+                bool longEnough = termsScroll.content.rect.height > termsScroll.viewport.rect.height + 1f;
+                bool atBottom = longEnough && termsScroll.verticalNormalizedPosition <= 0.001f;
+                if (atBottom != reachedEnd)
+                {
+                    reachedEnd = atBottom;
+                    noticeLabel.text = atBottom ? "약관 7.5조를 따라주세요" : "동의합니다";
+                    noticeButton.interactable = atBottom;
+                }
+            }
         }
 
         // ---------------------------------------------------------------- 기본 세팅
@@ -140,7 +151,8 @@ namespace OnlyPuzzle
         {
             CloseModal();
             UIKit.Clear(screenLayer);
-            agreeButton = null;
+            noticeButton = null;
+            noticeLabel = null;
             termsScroll = null;
 
             var bg = UIKit.Panel(screenLayer, "Background", Bg);
@@ -207,7 +219,36 @@ namespace OnlyPuzzle
             fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
             foreach (var article in TermsText.BuildArticles())
-                UIKit.Label(content, article, 34, Ink, TextAnchor.UpperLeft);
+            {
+                if (article.LinkWord == null)
+                {
+                    UIKit.Label(content, article.Text, 34, Ink, TextAnchor.UpperLeft);
+                    continue;
+                }
+
+                // 숨은 "동의합니다"가 있는 조항: 본문 + (앞 문구 + 눌러야 하는 글씨) 한 줄
+                var block = UIKit.NewRect("HiddenLinkArticle", content);
+                var blockLayout = block.gameObject.AddComponent<VerticalLayoutGroup>();
+                blockLayout.childControlWidth = true;
+                blockLayout.childControlHeight = true;
+                blockLayout.childForceExpandWidth = true;
+                blockLayout.childForceExpandHeight = false;
+
+                UIKit.Label(block, article.Text, 34, Ink, TextAnchor.UpperLeft);
+
+                var row = UIKit.NewRect("Row", block);
+                var rowLayout = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+                rowLayout.spacing = 9;   // 띄어쓰기 한 칸 정도
+                rowLayout.childAlignment = TextAnchor.UpperLeft;
+                rowLayout.childControlWidth = true;
+                rowLayout.childControlHeight = true;
+                rowLayout.childForceExpandWidth = false;
+                rowLayout.childForceExpandHeight = false;
+
+                var lead = UIKit.Label(row, article.LinkLead, 34, Ink, TextAnchor.UpperLeft);
+                lead.horizontalOverflow = HorizontalWrapMode.Overflow;
+                MakeHiddenLink(row, article.LinkWord, 34, Ink, ShowGamePlaceholder);
+            }
 
             // 스크롤바 (가늘다)
             var barImg = UIKit.Panel(frame.transform, "Scrollbar", BarBg);
@@ -235,7 +276,7 @@ namespace OnlyPuzzle
             scroll.vertical = true;
             scroll.movementType = ScrollRect.MovementType.Clamped;
             scroll.inertia = false;
-            scroll.scrollSensitivity = scrollSensitivity;
+            scroll.scrollSensitivity = termsScrollSensitivity;
             scroll.verticalScrollbar = scrollbar;
             scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.Permanent;
             termsScroll = scroll;
@@ -248,19 +289,37 @@ namespace OnlyPuzzle
             float agreeX = swap ? 1000f : 360f;
             float denyX = swap ? 360f : 1000f;
 
-            agreeButton = UIKit.MakeButton(screenLayer, "동의합니다", 48, Accent, Color.white, ShowGamePlaceholder);
-            agreeButton.interactable = false;
-            UIKit.PlaceTopLeft((RectTransform)agreeButton.transform, agreeX, 860, 560, 130);
+            // 눌러도 아무 일 없는 버튼. 맨 아래에 가면 글씨가 "약관 7.5조를 따라주세요"로 바뀐다
+            noticeButton = UIKit.MakeButton(screenLayer, "동의합니다", 48, Accent, Color.white, null);
+            noticeButton.interactable = false;
+            noticeLabel = noticeButton.GetComponentInChildren<Text>();
+            reachedEnd = false;
+            UIKit.PlaceTopLeft((RectTransform)noticeButton.transform, agreeX, 860, 560, 130);
 
             var deny = UIKit.MakeButton(screenLayer, "동의하지 않습니다", 48, Accent, Color.white, ShowMainMenu);
             UIKit.PlaceTopLeft((RectTransform)deny.transform, denyX, 860, 560, 130);
+        }
+
+        /// <summary>본문과 똑같은 글씨체·색이고, 눌러도 눈에 띄는 반응이 없는 링크.</summary>
+        static Button MakeHiddenLink(Transform parent, string label, int size, Color color, System.Action onClick)
+        {
+            var t = UIKit.Label(parent, label, size, color, TextAnchor.UpperLeft);
+            t.horizontalOverflow = HorizontalWrapMode.Overflow;
+            t.raycastTarget = true;
+
+            var btn = t.gameObject.AddComponent<Button>();
+            btn.targetGraphic = t;
+            btn.transition = Selectable.Transition.None;
+            btn.onClick.AddListener(() => onClick());
+            return btn;
         }
 
         void ShowGamePlaceholder()
         {
             CloseModal();
             UIKit.Clear(screenLayer);
-            agreeButton = null;
+            noticeButton = null;
+            noticeLabel = null;
             termsScroll = null;
 
             var bg = UIKit.Panel(screenLayer, "Background", Bg);

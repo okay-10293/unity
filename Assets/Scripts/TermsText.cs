@@ -1,7 +1,16 @@
+using System.Collections.Generic;
 using System.Text;
 
 namespace OnlyPuzzle
 {
+    /// <summary>약관 조항 하나. LinkWord 가 있으면 그 글씨는 눌러지는 숨은 링크다.</summary>
+    public class TermsArticle
+    {
+        public string Text;       // 본문
+        public string LinkLead;   // 눌러야 하는 글씨 바로 앞 문구 (없으면 null)
+        public string LinkWord;   // 눌러야 하는 글씨 (없으면 null)
+    }
+
     /// <summary>이용약관 문구. 조항(Titles/Bodies)을 고치거나 추가하면 약관이 더 길어진다.</summary>
     public static class TermsText
     {
@@ -104,23 +113,51 @@ namespace OnlyPuzzle
             "본 조는 이 약관의 다른 모든 조항보다 중요하며, 다른 모든 조항 또한 본 조보다 중요합니다.",
         };
 
-        /// <summary>조항 하나당 문자열 하나. (Text 하나에 너무 많은 글자가 들어가지 않도록 나눈다)</summary>
-        public static string[] BuildArticles()
-        {
-            int n = Titles.Length;
-            var result = new string[n + 1];
+        const int InsertAfterIndex = 6;   // 제7조 바로 다음에 제7.5조를 끼워 넣는다
+        const int HiddenIndex = 23;       // 제24조 (면책) 안에 "동의합니다" 숨김
 
-            for (int i = 0; i < n; i++)
+        /// <summary>조항 하나당 항목 하나. (Text 하나에 너무 많은 글자가 들어가지 않도록 나눈다)</summary>
+        public static List<TermsArticle> BuildArticles()
+        {
+            var result = new List<TermsArticle>();
+
+            for (int i = 0; i < Titles.Length; i++)
             {
                 var sb = new StringBuilder();
                 sb.Append("<b>제").Append(i + 1).Append("조 (").Append(Titles[i]).Append(")</b>\n");
                 sb.Append("① ").Append(Bodies[i]).Append('\n');
-                sb.Append("② ").Append(Extras[(i * 2) % Extras.Length]).Append('\n');
-                sb.Append("③ ").Append(Extras[(i * 2 + 1) % Extras.Length]);
-                result[i] = sb.ToString();
+                sb.Append("② ").Append(Extras[(i * 2) % Extras.Length]);
+
+                var article = new TermsArticle();
+                if (i == HiddenIndex)
+                {
+                    // ③항 끝에 눌러야 하는 글씨를 자연스러운 문장처럼 숨긴다
+                    article.LinkLead = "③ 이용자는 위 모든 사항에 대하여 이의가 없음에";
+                    article.LinkWord = "동의합니다.";
+                }
+                else
+                {
+                    sb.Append('\n').Append("③ ").Append(Extras[(i * 2 + 1) % Extras.Length]);
+                }
+
+                article.Text = sb.ToString();
+                result.Add(article);
+
+                if (i == InsertAfterIndex)
+                {
+                    result.Add(new TermsArticle
+                    {
+                        Text = "<b>제7.5조 (동의 방법)</b>\n" +
+                               "① 이용자는 제24조에 있는 “동의합니다” 글씨를 눌러주세요.\n" +
+                               "② 해당 글씨는 눈에 잘 띄지 않을 수 있으며, 이는 개발자의 의도입니다."
+                    });
+                }
             }
 
-            result[n] = "<b>부칙</b>\n이 약관은 게임을 설치한 날부터 시행하며, 시행일은 알려드리지 않습니다.";
+            result.Add(new TermsArticle
+            {
+                Text = "<b>부칙</b>\n이 약관은 게임을 설치한 날부터 시행하며, 시행일은 알려드리지 않습니다."
+            });
             return result;
         }
     }
