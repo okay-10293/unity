@@ -50,6 +50,12 @@ namespace OnlyPuzzle
             rt.sizeDelta = size;
         }
 
+        /// <summary>1920x1080 캔버스의 왼쪽 위를 (0,0)으로 보고 배치한다.</summary>
+        public static void PlaceTopLeft(RectTransform rt, float x, float y, float w, float h)
+        {
+            Place(rt, new Vector2(0, 1), new Vector2(0, 1), new Vector2(x, -y), new Vector2(w, h));
+        }
+
         public static Image Panel(Transform parent, string name, Color color)
         {
             var rt = NewRect(name, parent);

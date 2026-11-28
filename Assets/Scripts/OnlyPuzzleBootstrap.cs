@@ -16,6 +16,9 @@ namespace OnlyPuzzle
         [Header("처음 볼륨 (0~100)")]
         [SerializeField] int startingVolume = 100;
 
+        [Header("약관 스크롤 속도 (작을수록 내리기 힘들다)")]
+        [SerializeField] float scrollSensitivity = 12f;
+
         static readonly string[] StartMessages =
         {
             "게임을 시작할까요?",
@@ -59,6 +62,10 @@ namespace OnlyPuzzle
         Button upButton;
         bool volumeButtonsSwapped;
 
+        // 이용약관 화면 요소
+        Button agreeButton;
+        ScrollRect termsScroll;
+
         void Awake()
         {
             EnsureCamera();
@@ -69,6 +76,13 @@ namespace OnlyPuzzle
             ApplyVolume();
 
             ShowMainMenu();
+        }
+
+        void Update()
+        {
+            // 약관을 맨 아래까지 내려야 "동의합니다"가 눌린다
+            if (agreeButton != null && termsScroll != null)
+                agreeButton.interactable = termsScroll.verticalNormalizedPosition <= 0.001f;
         }
 
         // ---------------------------------------------------------------- 기본 세팅
@@ -126,6 +140,8 @@ namespace OnlyPuzzle
         {
             CloseModal();
             UIKit.Clear(screenLayer);
+            agreeButton = null;
+            termsScroll = null;
 
             var bg = UIKit.Panel(screenLayer, "Background", Bg);
             UIKit.Stretch(bg.rectTransform);
@@ -147,10 +163,105 @@ namespace OnlyPuzzle
                         new Vector2(-40, -40), new Vector2(220, 100));
         }
 
+        // ---------------------------------------------------------------- 이용약관
+
+        void ShowTerms()
+        {
+            CloseModal();
+            UIKit.Clear(screenLayer);
+
+            var bg = UIKit.Panel(screenLayer, "Background", Bg);
+            UIKit.Stretch(bg.rectTransform);
+
+            var title = UIKit.Label(screenLayer, "이용약관", 64, Ink);
+            UIKit.PlaceTopLeft(title.rectTransform, 360, 40, 1200, 100);
+
+            // 스크롤 영역
+            var frame = UIKit.Panel(screenLayer, "TermsFrame", Color.white);
+            UIKit.PlaceTopLeft(frame.rectTransform, 160, 170, 1600, 600);
+
+            var viewport = UIKit.Panel(frame.transform, "Viewport", Color.white);
+            viewport.rectTransform.anchorMin = Vector2.zero;
+            viewport.rectTransform.anchorMax = Vector2.one;
+            viewport.rectTransform.offsetMin = Vector2.zero;
+            viewport.rectTransform.offsetMax = new Vector2(-30, 0);
+            viewport.gameObject.AddComponent<RectMask2D>();
+
+            var content = UIKit.NewRect("Content", viewport.transform);
+            content.anchorMin = new Vector2(0, 1);
+            content.anchorMax = new Vector2(1, 1);
+            content.pivot = new Vector2(0.5f, 1f);
+            content.anchoredPosition = Vector2.zero;
+            content.sizeDelta = Vector2.zero;
+
+            var layout = content.gameObject.AddComponent<VerticalLayoutGroup>();
+            layout.padding = new RectOffset(40, 40, 30, 30);
+            layout.spacing = 36;
+            layout.childAlignment = TextAnchor.UpperLeft;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = true;
+            layout.childForceExpandHeight = false;
+
+            var fitter = content.gameObject.AddComponent<ContentSizeFitter>();
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            foreach (var article in TermsText.BuildArticles())
+                UIKit.Label(content, article, 34, Ink, TextAnchor.UpperLeft);
+
+            // 스크롤바 (가늘다)
+            var barImg = UIKit.Panel(frame.transform, "Scrollbar", BarBg);
+            var barRt = barImg.rectTransform;
+            barRt.anchorMin = new Vector2(1, 0);
+            barRt.anchorMax = new Vector2(1, 1);
+            barRt.pivot = new Vector2(1, 0.5f);
+            barRt.anchoredPosition = Vector2.zero;
+            barRt.sizeDelta = new Vector2(24, 0);
+
+            var sliding = UIKit.NewRect("Sliding Area", barRt);
+            UIKit.Stretch(sliding);
+            var handle = UIKit.Panel(sliding, "Handle", Accent);
+            UIKit.Stretch(handle.rectTransform);
+
+            var scrollbar = barImg.gameObject.AddComponent<Scrollbar>();
+            scrollbar.handleRect = handle.rectTransform;
+            scrollbar.targetGraphic = handle;
+            scrollbar.direction = Scrollbar.Direction.BottomToTop;
+
+            var scroll = frame.gameObject.AddComponent<ScrollRect>();
+            scroll.viewport = viewport.rectTransform;
+            scroll.content = content;
+            scroll.horizontal = false;
+            scroll.vertical = true;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.inertia = false;
+            scroll.scrollSensitivity = scrollSensitivity;
+            scroll.verticalScrollbar = scrollbar;
+            scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.Permanent;
+            termsScroll = scroll;
+
+            var hint = UIKit.Label(screenLayer, "약관을 끝까지 내려야 동의할 수 있습니다.", 32, Sub);
+            UIKit.PlaceTopLeft(hint.rectTransform, 360, 785, 1200, 50);
+
+            // 동의 / 동의하지 않음 (위치는 랜덤)
+            bool swap = Random.value > 0.5f;
+            float agreeX = swap ? 1000f : 360f;
+            float denyX = swap ? 360f : 1000f;
+
+            agreeButton = UIKit.MakeButton(screenLayer, "동의합니다", 48, Accent, Color.white, ShowGamePlaceholder);
+            agreeButton.interactable = false;
+            UIKit.PlaceTopLeft((RectTransform)agreeButton.transform, agreeX, 860, 560, 130);
+
+            var deny = UIKit.MakeButton(screenLayer, "동의하지 않습니다", 48, Accent, Color.white, ShowMainMenu);
+            UIKit.PlaceTopLeft((RectTransform)deny.transform, denyX, 860, 560, 130);
+        }
+
         void ShowGamePlaceholder()
         {
             CloseModal();
             UIKit.Clear(screenLayer);
+            agreeButton = null;
+            termsScroll = null;
 
             var bg = UIKit.Panel(screenLayer, "Background", Bg);
             UIKit.Stretch(bg.rectTransform);
@@ -172,7 +283,7 @@ namespace OnlyPuzzle
         {
             if (step >= StartMessages.Length)
             {
-                ShowGamePlaceholder();
+                ShowTerms();   // 확인창을 다 통과하면 이용약관
                 return;
             }
 
