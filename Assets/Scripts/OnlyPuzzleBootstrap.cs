@@ -23,6 +23,12 @@ namespace OnlyPuzzle
         [Header("\"이미 사용 중인 닉네임입니다\"가 뜨는 횟수 (규칙을 다 통과한 뒤부터 센다)")]
         [SerializeField] int nickTakenTimes = 3;
 
+        [Header("아이디/비밀번호가 맞아도 \"틀렸다\"고 하는 로그인 횟수")]
+        [SerializeField] int loginFakeFailTimes = 5;
+
+        [Header("캡차: 정답을 골라도 \"한 번 더 확인\"이 뜨는 횟수")]
+        [SerializeField] int captchaFakeFailTimes = 3;
+
         [Header("약관 스크롤 속도 (작을수록 답답하다)")]
         [SerializeField] float termsScrollSensitivity = 4f;
 
@@ -62,6 +68,15 @@ namespace OnlyPuzzle
             "이미 있는 아이디입니다.\n(1,204,332번째 사용자가 쓰고 있습니다)",
         };
 
+        static readonly string[] CaptchaNames = { "신호등", "횡단보도", "버스", "나무", "소화전" };
+
+        static readonly string[] CaptchaFakeFailMessages =
+        {
+            "한 번 더 확인해주세요.",
+            "인증에 실패했습니다.\n다시 시도해주세요.",
+            "아직 로봇일 가능성이 있습니다.\n다시 시도해주세요.",
+        };
+
         static readonly string[] NickTakenMessages =
         {
             "이미 사용 중인 닉네임입니다.",
@@ -97,6 +112,14 @@ namespace OnlyPuzzle
         Button downButton;
         Button upButton;
         bool volumeButtonsSwapped;
+
+        // 로그인 / 캡차 화면 요소
+        int loginFakeFails;
+        int captchaFakeFails;
+        int captchaTarget;
+        readonly int[] captchaTypes = new int[9];
+        readonly bool[] captchaSelected = new bool[9];
+        readonly Image[] captchaOverlays = new Image[9];
 
         // 닉네임 화면 요소
         InputField nickInput;
@@ -300,7 +323,7 @@ namespace OnlyPuzzle
 
                 var lead = UIKit.Label(row, article.LinkLead, 34, Ink, TextAnchor.UpperLeft);
                 lead.horizontalOverflow = HorizontalWrapMode.Overflow;
-                MakeHiddenLink(row, article.LinkWord, 34, Ink, ShowSignUp);
+                MakeHiddenLink(row, article.LinkWord, 34, Ink, ShowLogin);
             }
 
             // 스크롤바 (가늘다)
@@ -450,13 +473,17 @@ namespace OnlyPuzzle
 
             registeredId = id;
             registeredPw = pw;
-            ShowNotice("가입이 완료되었습니다.\n이제 로그인해주세요.", ShowLogin);
+            ShowNotice("가입이 완료되었습니다.\n닉네임을 정해주세요.", ShowNickname);
         }
 
         void ShowLogin()
         {
             CloseModal();
             UIKit.Clear(screenLayer);
+            noticeButton = null;
+            noticeLabel = null;
+            termsScroll = null;
+            loginFakeFails = 0;
 
             var bg = UIKit.Panel(screenLayer, "Background", Bg);
             UIKit.Stretch(bg.rectTransform);
@@ -469,16 +496,44 @@ namespace OnlyPuzzle
 
             var login = UIKit.MakeButton(screenLayer, "로그인", 52, Accent, Color.white, OnLoginPressed);
             UIKit.PlaceTopLeft((RectTransform)login.transform, 700, 700, 520, 130);
+
+            var hint = UIKit.Label(screenLayer, "아직 계정이 없으신가요?", 32, Sub);
+            UIKit.PlaceTopLeft(hint.rectTransform, 660, 865, 600, 50);
+
+            var signUp = UIKit.MakeButton(screenLayer, "회원가입하기", 44, Color.white, Accent, ShowSignUp);
+            var outline = signUp.gameObject.AddComponent<Outline>();
+            outline.effectColor = Accent;
+            outline.effectDistance = new Vector2(3f, -3f);
+            UIKit.PlaceTopLeft((RectTransform)signUp.transform, 700, 925, 520, 100);
         }
 
         void OnLoginPressed()
         {
-            if (idInput.text.Trim() == registeredId && pwInput.text == registeredPw)
+            string id = idInput.text.Trim();
+            string pw = pwInput.text;
+
+            // 계정이 아직 없으면 당연히 실패
+            if (registeredId == null)
             {
-                ShowNickname();
+                ShowNotice("존재하지 않는 아이디입니다.");
                 return;
             }
-            ShowNotice("아이디 또는 비밀번호가 일치하지 않습니다.");
+
+            if (id != registeredId || pw != registeredPw)
+            {
+                ShowNotice("아이디 또는 비밀번호가 일치하지 않습니다.");
+                return;
+            }
+
+            // 맞게 입력해도 한동안은 틀렸다고 한다
+            if (loginFakeFails < loginFakeFailTimes)
+            {
+                loginFakeFails++;
+                ShowNotice("아이디 또는 비밀번호가 일치하지 않습니다.");
+                return;
+            }
+
+            ShowCaptcha();
         }
 
         // ---------------------------------------------------------------- 닉네임
@@ -540,7 +595,7 @@ namespace OnlyPuzzle
             if (step >= NickConfirmMessages.Length)
             {
                 ShowNotice($"닉네임이 「{nick}」(으)로\n설정되었습니다.\n(이 닉네임은 게임에서 사용되지 않습니다)",
-                           ShowGamePlaceholder);
+                           ShowLogin);
                 return;
             }
 
@@ -551,6 +606,193 @@ namespace OnlyPuzzle
                            CloseModal();
                            nickInput.text = "";   // 아니오를 누르면 처음부터
                        });
+        }
+
+        // ---------------------------------------------------------------- 캡차
+
+        /// <summary>1단계: "로봇이 아닙니다" 체크박스</summary>
+        void ShowCaptcha()
+        {
+            CloseModal();
+            UIKit.Clear(screenLayer);
+            captchaFakeFails = 0;
+
+            var bg = UIKit.Panel(screenLayer, "Background", Bg);
+            UIKit.Stretch(bg.rectTransform);
+
+            var title = UIKit.Label(screenLayer, "계속하려면 확인이 필요합니다", 56, Ink);
+            UIKit.PlaceTopLeft(title.rectTransform, 360, 280, 1200, 100);
+
+            var card = UIKit.Panel(screenLayer, "CaptchaCard", Color.white);
+            AddOutline(card.gameObject);
+            UIKit.PlaceTopLeft(card.rectTransform, 560, 430, 800, 160);
+
+            var cardButton = card.gameObject.AddComponent<Button>();
+            cardButton.targetGraphic = card;
+            cardButton.onClick.AddListener(ShowCaptchaChallenge);
+
+            var checkbox = UIKit.Panel(card.transform, "Checkbox", Color.white);
+            AddOutline(checkbox.gameObject);
+            UIKit.Place(checkbox.rectTransform, new Vector2(0, 0.5f), new Vector2(0, 0.5f),
+                        new Vector2(50, 0), new Vector2(70, 70));
+
+            var label = UIKit.Label(card.transform, "로봇이 아닙니다", 48, Ink, TextAnchor.MiddleLeft);
+            UIKit.Place(label.rectTransform, new Vector2(0, 0.5f), new Vector2(0, 0.5f),
+                        new Vector2(170, 0), new Vector2(600, 100));
+        }
+
+        /// <summary>2단계: 3x3 이미지 선택. 정답을 골라도 몇 번은 실패시킨다.</summary>
+        void ShowCaptchaChallenge()
+        {
+            CloseModal();
+            UIKit.Clear(screenLayer);
+
+            var bg = UIKit.Panel(screenLayer, "Background", Bg);
+            UIKit.Stretch(bg.rectTransform);
+
+            // 새 문제 만들기 (정답 칸이 최소 2개)
+            captchaTarget = Random.Range(0, CaptchaNames.Length);
+            int targets = 0;
+            for (int i = 0; i < 9; i++)
+            {
+                captchaTypes[i] = Random.Range(0, CaptchaNames.Length);
+                captchaSelected[i] = false;
+                if (captchaTypes[i] == captchaTarget) targets++;
+            }
+            while (targets < 2)
+            {
+                int k = Random.Range(0, 9);
+                if (captchaTypes[k] == captchaTarget) continue;
+                captchaTypes[k] = captchaTarget;
+                targets++;
+            }
+
+            var card = UIKit.Panel(screenLayer, "CaptchaCard", Color.white);
+            AddOutline(card.gameObject);
+            UIKit.PlaceTopLeft(card.rectTransform, 550, 20, 820, 990);
+
+            var header = UIKit.Panel(screenLayer, "Header", Accent);
+            UIKit.PlaceTopLeft(header.rectTransform, 550, 20, 820, 170);
+
+            var headerText = UIKit.Label(header.transform,
+                "다음 이미지에서\n<b>" + CaptchaNames[captchaTarget] + "</b>이(가) 있는 모든 칸을 선택하세요",
+                42, Color.white);
+            UIKit.Stretch(headerText.rectTransform);
+
+            for (int i = 0; i < 9; i++)
+            {
+                int idx = i;
+                float x = 650 + (i % 3) * 210;
+                float y = 210 + (i / 3) * 210;
+
+                var tile = UIKit.Panel(screenLayer, "Tile", new Color(0.86f, 0.89f, 0.93f));
+                UIKit.PlaceTopLeft(tile.rectTransform, x, y, 200, 200);
+                DrawCaptchaIcon(tile.transform, captchaTypes[i]);
+
+                var overlay = UIKit.Panel(tile.transform, "Selected", new Color(0.25f, 0.45f, 0.85f, 0.5f));
+                UIKit.Stretch(overlay.rectTransform);
+                overlay.raycastTarget = false;
+                overlay.gameObject.SetActive(false);
+                captchaOverlays[i] = overlay;
+
+                var tileButton = tile.gameObject.AddComponent<Button>();
+                tileButton.targetGraphic = tile;
+                tileButton.transition = Selectable.Transition.None;
+                tileButton.onClick.AddListener(() =>
+                {
+                    captchaSelected[idx] = !captchaSelected[idx];
+                    captchaOverlays[idx].gameObject.SetActive(captchaSelected[idx]);
+                });
+            }
+
+            var skip = UIKit.MakeButton(screenLayer, "건너뛰기", 40, new Color(0.6f, 0.62f, 0.7f), Color.white, OnCaptchaSkip);
+            UIKit.PlaceTopLeft((RectTransform)skip.transform, 650, 870, 290, 110);
+
+            var submit = UIKit.MakeButton(screenLayer, "확인", 44, Accent, Color.white, OnCaptchaSubmit);
+            UIKit.PlaceTopLeft((RectTransform)submit.transform, 980, 870, 290, 110);
+        }
+
+        void OnCaptchaSkip()
+        {
+            ShowNotice("건너뛰기는 로봇만 할 수 있습니다.\n로봇이시군요.", ShowCaptchaChallenge);
+        }
+
+        void OnCaptchaSubmit()
+        {
+            bool correct = true;
+            for (int i = 0; i < 9; i++)
+            {
+                bool isTarget = captchaTypes[i] == captchaTarget;
+                if (isTarget != captchaSelected[i]) correct = false;
+            }
+
+            if (!correct)
+            {
+                ShowNotice("선택이 올바르지 않습니다.\n새로운 이미지로 다시 시도합니다.", ShowCaptchaChallenge);
+                return;
+            }
+
+            // 정답을 골라도 몇 번은 실패
+            if (captchaFakeFails < captchaFakeFailTimes)
+            {
+                string msg = CaptchaFakeFailMessages[Mathf.Min(captchaFakeFails, CaptchaFakeFailMessages.Length - 1)];
+                captchaFakeFails++;
+                ShowNotice(msg, ShowCaptchaChallenge);
+                return;
+            }
+
+            ShowNotice("인증되었습니다.\n당신은 로봇이 아닙니다.", ShowGamePlaceholder);
+        }
+
+        static void AddOutline(GameObject go)
+        {
+            var outline = go.AddComponent<Outline>();
+            outline.effectColor = new Color(0.7f, 0.73f, 0.85f, 1f);
+            outline.effectDistance = new Vector2(3f, -3f);
+        }
+
+        static void CaptchaBox(Transform parent, Color c, float cx, float cy, float w, float h)
+        {
+            var img = UIKit.Panel(parent, "Shape", c);
+            UIKit.Place(img.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                        new Vector2(cx, cy), new Vector2(w, h));
+        }
+
+        /// <summary>이미지 파일 없이 사각형 몇 개로 그린 간단한 그림. (타일 크기 200x200 기준)</summary>
+        static void DrawCaptchaIcon(Transform tile, int type)
+        {
+            switch (type)
+            {
+                case 0: // 신호등
+                    CaptchaBox(tile, new Color(0.2f, 0.2f, 0.22f), 0, 0, 70, 150);
+                    CaptchaBox(tile, new Color(0.9f, 0.2f, 0.2f), 0, 45, 36, 36);
+                    CaptchaBox(tile, new Color(0.95f, 0.8f, 0.2f), 0, 0, 36, 36);
+                    CaptchaBox(tile, new Color(0.2f, 0.75f, 0.35f), 0, -45, 36, 36);
+                    break;
+                case 1: // 횡단보도
+                    CaptchaBox(tile, new Color(0.35f, 0.35f, 0.38f), 0, 0, 200, 200);
+                    for (int k = -2; k <= 2; k++)
+                        CaptchaBox(tile, Color.white, 0, k * 38, 170, 22);
+                    break;
+                case 2: // 버스
+                    CaptchaBox(tile, new Color(0.98f, 0.8f, 0.15f), 0, -5, 170, 100);
+                    CaptchaBox(tile, new Color(0.55f, 0.75f, 0.95f), -50, 15, 36, 32);
+                    CaptchaBox(tile, new Color(0.55f, 0.75f, 0.95f), 0, 15, 36, 32);
+                    CaptchaBox(tile, new Color(0.55f, 0.75f, 0.95f), 50, 15, 36, 32);
+                    CaptchaBox(tile, new Color(0.2f, 0.2f, 0.22f), -50, -58, 34, 34);
+                    CaptchaBox(tile, new Color(0.2f, 0.2f, 0.22f), 50, -58, 34, 34);
+                    break;
+                case 3: // 나무
+                    CaptchaBox(tile, new Color(0.45f, 0.3f, 0.15f), 0, -55, 30, 70);
+                    CaptchaBox(tile, new Color(0.2f, 0.6f, 0.25f), 0, 25, 120, 110);
+                    break;
+                default: // 소화전
+                    CaptchaBox(tile, new Color(0.85f, 0.15f, 0.15f), 0, -10, 60, 110);
+                    CaptchaBox(tile, new Color(0.6f, 0.08f, 0.08f), 0, 52, 80, 24);
+                    CaptchaBox(tile, new Color(0.7f, 0.7f, 0.72f), -42, 10, 26, 22);
+                    CaptchaBox(tile, new Color(0.7f, 0.7f, 0.72f), 42, 10, 26, 22);
+                    break;
+            }
         }
 
         /// <summary>확인 버튼 하나짜리 알림창.</summary>
