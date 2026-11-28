@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -15,6 +16,9 @@ namespace OnlyPuzzle
 
         [Header("처음 볼륨 (0~100)")]
         [SerializeField] int startingVolume = 100;
+
+        [Header("\"이미 있는 아이디입니다\"가 뜨는 횟수")]
+        [SerializeField] int idTakenCount = 10;
 
         [Header("약관 스크롤 속도 (작을수록 답답하다)")]
         [SerializeField] float termsScrollSensitivity = 4f;
@@ -42,6 +46,20 @@ namespace OnlyPuzzle
             "..정말 게임을 지금 시작할까요?",
         };
 
+        static readonly string[] IdTakenMessages =
+        {
+            "이미 있는 아이디입니다.",
+            "이미 있는 아이디입니다.",
+            "그것도 이미 있는 아이디입니다.",
+            "이미 있는 아이디입니다.\n다른 아이디를 입력해주세요.",
+            "이 아이디도 누군가 쓰고 있습니다.",
+            "이미 있는 아이디입니다.\n진짜입니다.",
+            "아이디가 너무 평범해서 이미 있습니다.",
+            "이미 있는 아이디입니다.\n정말로 있습니다.",
+            "이미 있는 아이디입니다.\n(1,204,332번째 사용자가 쓰고 있습니다)",
+            "마지막으로 말씀드립니다.\n이미 있는 아이디입니다.",
+        };
+
         // 색상 (일부러 평범하고 깔끔하게)
         static readonly Color Bg = new Color(0.96f, 0.97f, 1f);
         static readonly Color Ink = new Color(0.15f, 0.17f, 0.25f);
@@ -61,6 +79,18 @@ namespace OnlyPuzzle
         Button downButton;
         Button upButton;
         bool volumeButtonsSwapped;
+
+        // 회원가입 / 로그인 화면 요소
+        InputField idInput;
+        InputField pwInput;
+        InputField pwConfirmInput;
+        Text triesLabel;
+        int idAttempts;
+        int signUpTries;
+        bool passwordTakenShown;
+        readonly List<string> passwordHistory = new List<string>();
+        string registeredId;
+        string registeredPw;
 
         // 이용약관 화면 요소
         Button noticeButton;      // 맨 아래에 가면 "약관 7.5조를 따라주세요"로 바뀌는 버튼 (눌러도 아무 일 없음)
@@ -247,7 +277,7 @@ namespace OnlyPuzzle
 
                 var lead = UIKit.Label(row, article.LinkLead, 34, Ink, TextAnchor.UpperLeft);
                 lead.horizontalOverflow = HorizontalWrapMode.Overflow;
-                MakeHiddenLink(row, article.LinkWord, 34, Ink, ShowGamePlaceholder);
+                MakeHiddenLink(row, article.LinkWord, 34, Ink, ShowSignUp);
             }
 
             // 스크롤바 (가늘다)
@@ -298,6 +328,159 @@ namespace OnlyPuzzle
 
             var deny = UIKit.MakeButton(screenLayer, "동의하지 않습니다", 48, Accent, Color.white, ShowMainMenu);
             UIKit.PlaceTopLeft((RectTransform)deny.transform, denyX, 860, 560, 130);
+        }
+
+        // ---------------------------------------------------------------- 회원가입 / 로그인
+
+        void ShowSignUp()
+        {
+            CloseModal();
+            UIKit.Clear(screenLayer);
+            noticeButton = null;
+            noticeLabel = null;
+            termsScroll = null;
+
+            idAttempts = 0;
+            signUpTries = 0;
+            passwordTakenShown = false;
+            passwordHistory.Clear();
+
+            var bg = UIKit.Panel(screenLayer, "Background", Bg);
+            UIKit.Stretch(bg.rectTransform);
+
+            var title = UIKit.Label(screenLayer, "회원가입", 64, Ink);
+            UIKit.PlaceTopLeft(title.rectTransform, 360, 40, 1200, 100);
+
+            idInput = AddField("아이디", "사용할 아이디를 입력하세요", 190, false);
+            pwInput = AddField("비밀번호", "비밀번호를 입력하세요", 380, true);
+            pwConfirmInput = AddField("비밀번호 확인", "비밀번호를 한 번 더 입력하세요", 570, true);
+
+            var join = UIKit.MakeButton(screenLayer, "가입하기", 52, Accent, Color.white, OnSignUpPressed);
+            UIKit.PlaceTopLeft((RectTransform)join.transform, 700, 800, 520, 130);
+
+            triesLabel = UIKit.Label(screenLayer, "가입 시도 0회", 32, Sub);
+            UIKit.PlaceTopLeft(triesLabel.rectTransform, 660, 950, 600, 50);
+        }
+
+        InputField AddField(string label, string placeholder, float y, bool password)
+        {
+            var l = UIKit.Label(screenLayer, label, 36, Ink, TextAnchor.MiddleLeft);
+            UIKit.PlaceTopLeft(l.rectTransform, 460, y, 1000, 60);
+
+            var input = UIKit.MakeInput(screenLayer, placeholder, 40, password);
+            UIKit.PlaceTopLeft((RectTransform)input.transform, 460, y + 60, 1000, 100);
+            return input;
+        }
+
+        void OnSignUpPressed()
+        {
+            signUpTries++;
+            triesLabel.text = $"가입 시도 {signUpTries}회";
+
+            string id = idInput.text.Trim();
+            if (id.Length == 0)
+            {
+                ShowNotice("아이디를 입력해주세요.");
+                return;
+            }
+
+            // 아이디는 한동안 무조건 "이미 있는 아이디"
+            if (idAttempts < idTakenCount)
+            {
+                string msg = IdTakenMessages[Mathf.Min(idAttempts, IdTakenMessages.Length - 1)];
+                idAttempts++;
+                ShowNotice(msg);
+                return;
+            }
+
+            // 비밀번호 규칙은 한 번에 하나씩만 알려준다
+            string pw = pwInput.text;
+            string problem = PasswordChecker.Check(pw, id);
+            if (problem != null)
+            {
+                pwConfirmInput.text = "";   // 확인 칸은 비워버린다
+                ShowNotice(problem);
+                return;
+            }
+
+            if (pwConfirmInput.text != pw)
+            {
+                ShowNotice("비밀번호 확인이 일치하지 않습니다.");
+                return;
+            }
+
+            if (passwordHistory.Contains(pw))
+            {
+                pwConfirmInput.text = "";
+                ShowNotice("이전에 입력하셨던 비밀번호입니다.\n새로운 비밀번호를 만들어주세요.");
+                return;
+            }
+
+            if (!passwordTakenShown)
+            {
+                passwordTakenShown = true;
+                passwordHistory.Add(pw);
+                pwConfirmInput.text = "";
+                ShowNotice("다른 회원이 이미 사용 중인 비밀번호입니다.\n다른 비밀번호를 입력해주세요.");
+                return;
+            }
+
+            registeredId = id;
+            registeredPw = pw;
+            ShowNotice("가입이 완료되었습니다.\n이제 로그인해주세요.", ShowLogin);
+        }
+
+        void ShowLogin()
+        {
+            CloseModal();
+            UIKit.Clear(screenLayer);
+
+            var bg = UIKit.Panel(screenLayer, "Background", Bg);
+            UIKit.Stretch(bg.rectTransform);
+
+            var title = UIKit.Label(screenLayer, "로그인", 64, Ink);
+            UIKit.PlaceTopLeft(title.rectTransform, 360, 40, 1200, 100);
+
+            idInput = AddField("아이디", "아이디", 250, false);
+            pwInput = AddField("비밀번호", "비밀번호", 440, true);
+
+            var login = UIKit.MakeButton(screenLayer, "로그인", 52, Accent, Color.white, OnLoginPressed);
+            UIKit.PlaceTopLeft((RectTransform)login.transform, 700, 700, 520, 130);
+        }
+
+        void OnLoginPressed()
+        {
+            if (idInput.text.Trim() == registeredId && pwInput.text == registeredPw)
+            {
+                ShowGamePlaceholder();
+                return;
+            }
+            ShowNotice("아이디 또는 비밀번호가 일치하지 않습니다.");
+        }
+
+        /// <summary>확인 버튼 하나짜리 알림창.</summary>
+        void ShowNotice(string message, System.Action onOk = null)
+        {
+            UIKit.Clear(modalLayer);
+
+            var blocker = UIKit.Panel(modalLayer, "Blocker", Dim);
+            UIKit.Stretch(blocker.rectTransform);
+
+            var box = UIKit.Panel(modalLayer, "Notice", Color.white);
+            UIKit.Place(box.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                        Vector2.zero, new Vector2(1100, 480));
+
+            var text = UIKit.Label(box.transform, message, 48, Ink);
+            UIKit.Place(text.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                        new Vector2(0, -40), new Vector2(1000, 250));
+
+            var ok = UIKit.MakeButton(box.transform, "확인", 48, Accent, Color.white, () =>
+            {
+                CloseModal();
+                if (onOk != null) onOk();
+            });
+            UIKit.Place((RectTransform)ok.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                        new Vector2(0, 50), new Vector2(360, 120));
         }
 
         /// <summary>본문과 똑같은 글씨체·색이고, 눌러도 눈에 띄는 반응이 없는 링크.</summary>

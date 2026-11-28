@@ -101,6 +101,37 @@ namespace OnlyPuzzle
             return btn;
         }
 
+        public static InputField MakeInput(Transform parent, string placeholder, int fontSize, bool password)
+        {
+            var bg = Panel(parent, "Input", Color.white);
+            var outline = bg.gameObject.AddComponent<Outline>();
+            outline.effectColor = new Color(0.7f, 0.73f, 0.85f, 1f);
+            outline.effectDistance = new Vector2(3f, -3f);
+
+            var input = bg.gameObject.AddComponent<InputField>();
+            input.targetGraphic = bg;
+
+            var text = Label(bg.transform, "", fontSize, new Color(0.15f, 0.17f, 0.25f), TextAnchor.MiddleLeft);
+            text.supportRichText = false;
+            text.horizontalOverflow = HorizontalWrapMode.Overflow;
+            Stretch(text.rectTransform);
+            text.rectTransform.offsetMin = new Vector2(24, 8);
+            text.rectTransform.offsetMax = new Vector2(-24, -8);
+
+            var ph = Label(bg.transform, placeholder, fontSize, new Color(0.6f, 0.62f, 0.7f), TextAnchor.MiddleLeft);
+            ph.horizontalOverflow = HorizontalWrapMode.Overflow;
+            Stretch(ph.rectTransform);
+            ph.rectTransform.offsetMin = new Vector2(24, 8);
+            ph.rectTransform.offsetMax = new Vector2(-24, -8);
+
+            input.textComponent = text;
+            input.placeholder = ph;
+            input.lineType = InputField.LineType.SingleLine;
+            input.contentType = password ? InputField.ContentType.Password : InputField.ContentType.Standard;
+            input.characterLimit = 40;
+            return input;
+        }
+
         public static void Clear(Transform parent)
         {
             for (int i = parent.childCount - 1; i >= 0; i--)
