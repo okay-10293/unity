@@ -26,7 +26,7 @@ namespace OnlyPuzzle
         [Header("아이디/비밀번호가 맞아도 \"틀렸다\"고 하는 로그인 횟수")]
         [SerializeField] int fakeLoginFailures = 1;
 
-        [Header("캡차: 정답을 골라도 \"한 번 더 확인\"이 뜨는 횟수")]
+        [Header("캡차: 정답을 입력해도 실패로 처리하는 횟수")]
         [SerializeField] int captchaFakeFailTimes = 3;
 
         [Header("약관 스크롤 속도 (작을수록 답답하다)")]
@@ -67,8 +67,6 @@ namespace OnlyPuzzle
             "이미 있는 아이디입니다.\n정말로 있습니다.",
             "이미 있는 아이디입니다.\n(1,204,332번째 사용자가 쓰고 있습니다)",
         };
-
-        static readonly string[] CaptchaNames = { "신호등", "횡단보도", "버스", "나무", "소화전" };
 
         // 캡차 실패 문구는 하나로 통일 (진짜 틀린 건지, 일부러 실패시킨 건지 구분이 안 되게)
         const string CaptchaFailMessage = "인증에 실패했습니다.\n다시 시도해주세요.";
@@ -112,10 +110,9 @@ namespace OnlyPuzzle
         // 로그인 / 캡차 화면 요소
         int loginFakeFails;
         int captchaFakeFails;
-        int captchaTarget;
-        readonly int[] captchaTypes = new int[9];
-        readonly bool[] captchaSelected = new bool[9];
-        readonly Image[] captchaOverlays = new Image[9];
+        int captchaLength = 6;          // 새로고침을 누를 때마다 글자가 늘어난다 (최대 9)
+        string captchaAnswer;
+        InputField captchaInput;
 
         // 닉네임 화면 요소
         InputField nickInput;
@@ -611,12 +608,16 @@ namespace OnlyPuzzle
 
         // ---------------------------------------------------------------- 캡차
 
+        // 헷갈리는 글자들 (0/O/o, 1/l/I, 5/S/s, 2/Z/z, v/V/w/W, u/U, c/C, k/K, x/X, p/P ...)
+        const string CaptchaChars = "0Oo1lI5SsZz2B8vVwWuUcCkKxXpP";
+
         /// <summary>1단계: "로봇이 아닙니다" 체크박스</summary>
         void ShowCaptcha()
         {
             CloseModal();
             UIKit.Clear(screenLayer);
             captchaFakeFails = 0;
+            captchaLength = 6;
 
             var bg = UIKit.Panel(screenLayer, "Background", Bg);
             UIKit.Stretch(bg.rectTransform);
@@ -642,7 +643,7 @@ namespace OnlyPuzzle
                         new Vector2(170, 0), new Vector2(600, 100));
         }
 
-        /// <summary>2단계: 3x3 이미지 선택. 정답을 골라도 몇 번은 실패시킨다.</summary>
+        /// <summary>2단계: 일그러진 글자를 보고 그대로 입력. 대소문자까지 맞아야 하고, 맞아도 몇 번은 실패시킨다.</summary>
         void ShowCaptchaChallenge()
         {
             CloseModal();
@@ -651,22 +652,11 @@ namespace OnlyPuzzle
             var bg = UIKit.Panel(screenLayer, "Background", Bg);
             UIKit.Stretch(bg.rectTransform);
 
-            // 새 문제 만들기 (정답 칸이 최소 2개)
-            captchaTarget = Random.Range(0, CaptchaNames.Length);
-            int targets = 0;
-            for (int i = 0; i < 9; i++)
-            {
-                captchaTypes[i] = Random.Range(0, CaptchaNames.Length);
-                captchaSelected[i] = false;
-                if (captchaTypes[i] == captchaTarget) targets++;
-            }
-            while (targets < 2)
-            {
-                int k = Random.Range(0, 9);
-                if (captchaTypes[k] == captchaTarget) continue;
-                captchaTypes[k] = captchaTarget;
-                targets++;
-            }
+            // 새 문제
+            var sb = new System.Text.StringBuilder();
+            for (int i = 0; i < captchaLength; i++)
+                sb.Append(CaptchaChars[Random.Range(0, CaptchaChars.Length)]);
+            captchaAnswer = sb.ToString();
 
             var card = UIKit.Panel(screenLayer, "CaptchaCard", Color.white);
             AddOutline(card.gameObject);
@@ -674,43 +664,36 @@ namespace OnlyPuzzle
 
             var header = UIKit.Panel(screenLayer, "Header", Accent);
             UIKit.PlaceTopLeft(header.rectTransform, 550, 20, 820, 170);
-
             var headerText = UIKit.Label(header.transform,
-                "다음 이미지에서\n<b>" + CaptchaNames[captchaTarget] + "</b>이(가) 있는 모든 칸을 선택하세요",
-                42, Color.white);
+                "보이는 글자를 그대로 입력하세요\n<size=32>(대소문자를 구분합니다)</size>", 44, Color.white);
             UIKit.Stretch(headerText.rectTransform);
 
-            for (int i = 0; i < 9; i++)
-            {
-                int idx = i;
-                float x = 650 + (i % 3) * 210;
-                float y = 210 + (i / 3) * 210;
+            // 일그러진 글자 이미지
+            var area = UIKit.Panel(screenLayer, "CaptchaImage", new Color(0.94f, 0.94f, 0.96f));
+            UIKit.PlaceTopLeft(area.rectTransform, 640, 215, 640, 280);
+            area.gameObject.AddComponent<RectMask2D>();
+            DrawDistortedText(area.transform, captchaAnswer, 640, 280);
 
-                var tile = UIKit.Panel(screenLayer, "Tile", new Color(0.86f, 0.89f, 0.93f));
-                UIKit.PlaceTopLeft(tile.rectTransform, x, y, 200, 200);
-                DrawCaptchaIcon(tile.transform, captchaTypes[i]);
+            captchaInput = UIKit.MakeInput(screenLayer, "보이는 글자를 입력하세요", 40, false);
+            captchaInput.characterLimit = 12;
+            UIKit.PlaceTopLeft((RectTransform)captchaInput.transform, 640, 530, 640, 100);
 
-                var overlay = UIKit.Panel(tile.transform, "Selected", new Color(0.25f, 0.45f, 0.85f, 0.5f));
-                UIKit.Stretch(overlay.rectTransform);
-                overlay.raycastTarget = false;
-                overlay.gameObject.SetActive(false);
-                captchaOverlays[i] = overlay;
+            var grey = new Color(0.6f, 0.62f, 0.7f);
+            var refresh = UIKit.MakeButton(screenLayer, "새로고침", 40, grey, Color.white, OnCaptchaRefresh);
+            UIKit.PlaceTopLeft((RectTransform)refresh.transform, 640, 660, 310, 100);
 
-                var tileButton = tile.gameObject.AddComponent<Button>();
-                tileButton.targetGraphic = tile;
-                tileButton.transition = Selectable.Transition.None;
-                tileButton.onClick.AddListener(() =>
-                {
-                    captchaSelected[idx] = !captchaSelected[idx];
-                    captchaOverlays[idx].gameObject.SetActive(captchaSelected[idx]);
-                });
-            }
+            var skip = UIKit.MakeButton(screenLayer, "건너뛰기", 40, grey, Color.white, OnCaptchaSkip);
+            UIKit.PlaceTopLeft((RectTransform)skip.transform, 970, 660, 310, 100);
 
-            var skip = UIKit.MakeButton(screenLayer, "건너뛰기", 40, new Color(0.6f, 0.62f, 0.7f), Color.white, OnCaptchaSkip);
-            UIKit.PlaceTopLeft((RectTransform)skip.transform, 650, 870, 290, 110);
+            var submit = UIKit.MakeButton(screenLayer, "확인", 48, Accent, Color.white, OnCaptchaSubmit);
+            UIKit.PlaceTopLeft((RectTransform)submit.transform, 640, 790, 640, 110);
+        }
 
-            var submit = UIKit.MakeButton(screenLayer, "확인", 44, Accent, Color.white, OnCaptchaSubmit);
-            UIKit.PlaceTopLeft((RectTransform)submit.transform, 980, 870, 290, 110);
+        /// <summary>새로고침: 더 긴 글자로 바뀐다. (쉬워지지 않는다)</summary>
+        void OnCaptchaRefresh()
+        {
+            captchaLength = Mathf.Min(captchaLength + 1, 9);
+            ShowCaptchaChallenge();
         }
 
         void OnCaptchaSkip()
@@ -720,20 +703,15 @@ namespace OnlyPuzzle
 
         void OnCaptchaSubmit()
         {
-            bool correct = true;
-            for (int i = 0; i < 9; i++)
-            {
-                bool isTarget = captchaTypes[i] == captchaTarget;
-                if (isTarget != captchaSelected[i]) correct = false;
-            }
+            string typed = captchaInput.text.Trim();
 
-            if (!correct)
+            if (typed != captchaAnswer)
             {
                 ShowNotice(CaptchaFailMessage, ShowCaptchaChallenge);
                 return;
             }
 
-            // 정답을 골라도 몇 번은 실패
+            // 정답을 입력해도 몇 번은 실패 (문구는 똑같다)
             if (captchaFakeFails < captchaFakeFailTimes)
             {
                 captchaFakeFails++;
@@ -751,47 +729,46 @@ namespace OnlyPuzzle
             outline.effectDistance = new Vector2(3f, -3f);
         }
 
-        static void CaptchaBox(Transform parent, Color c, float cx, float cy, float w, float h)
+        /// <summary>글자마다 크기, 기울기, 높이, 굵기를 다르게 하고 그 위에 방해선과 점을 뿌린다.</summary>
+        static void DrawDistortedText(Transform parent, string text, float width, float height)
         {
-            var img = UIKit.Panel(parent, "Shape", c);
-            UIKit.Place(img.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                        new Vector2(cx, cy), new Vector2(w, h));
-        }
+            int n = text.Length;
+            float step = width / (n + 1);
+            var center = new Vector2(0.5f, 0.5f);
 
-        /// <summary>이미지 파일 없이 사각형 몇 개로 그린 간단한 그림. (타일 크기 200x200 기준)</summary>
-        static void DrawCaptchaIcon(Transform tile, int type)
-        {
-            switch (type)
+            for (int i = 0; i < n; i++)
             {
-                case 0: // 신호등
-                    CaptchaBox(tile, new Color(0.2f, 0.2f, 0.22f), 0, 0, 70, 150);
-                    CaptchaBox(tile, new Color(0.9f, 0.2f, 0.2f), 0, 45, 36, 36);
-                    CaptchaBox(tile, new Color(0.95f, 0.8f, 0.2f), 0, 0, 36, 36);
-                    CaptchaBox(tile, new Color(0.2f, 0.75f, 0.35f), 0, -45, 36, 36);
-                    break;
-                case 1: // 횡단보도
-                    CaptchaBox(tile, new Color(0.35f, 0.35f, 0.38f), 0, 0, 200, 200);
-                    for (int k = -2; k <= 2; k++)
-                        CaptchaBox(tile, Color.white, 0, k * 38, 170, 22);
-                    break;
-                case 2: // 버스
-                    CaptchaBox(tile, new Color(0.98f, 0.8f, 0.15f), 0, -5, 170, 100);
-                    CaptchaBox(tile, new Color(0.55f, 0.75f, 0.95f), -50, 15, 36, 32);
-                    CaptchaBox(tile, new Color(0.55f, 0.75f, 0.95f), 0, 15, 36, 32);
-                    CaptchaBox(tile, new Color(0.55f, 0.75f, 0.95f), 50, 15, 36, 32);
-                    CaptchaBox(tile, new Color(0.2f, 0.2f, 0.22f), -50, -58, 34, 34);
-                    CaptchaBox(tile, new Color(0.2f, 0.2f, 0.22f), 50, -58, 34, 34);
-                    break;
-                case 3: // 나무
-                    CaptchaBox(tile, new Color(0.45f, 0.3f, 0.15f), 0, -55, 30, 70);
-                    CaptchaBox(tile, new Color(0.2f, 0.6f, 0.25f), 0, 25, 120, 110);
-                    break;
-                default: // 소화전
-                    CaptchaBox(tile, new Color(0.85f, 0.15f, 0.15f), 0, -10, 60, 110);
-                    CaptchaBox(tile, new Color(0.6f, 0.08f, 0.08f), 0, 52, 80, 24);
-                    CaptchaBox(tile, new Color(0.7f, 0.7f, 0.72f), -42, 10, 26, 22);
-                    CaptchaBox(tile, new Color(0.7f, 0.7f, 0.72f), 42, 10, 26, 22);
-                    break;
+                var color = new Color(Random.Range(0.1f, 0.45f), Random.Range(0.1f, 0.45f), Random.Range(0.2f, 0.55f));
+                var t = UIKit.Label(parent, text[i].ToString(), Random.Range(90, 130), color);
+                t.fontStyle = (FontStyle)Random.Range(0, 3);   // 보통 / 굵게 / 기울임
+                UIKit.Place(t.rectTransform, center, center,
+                            new Vector2(-width / 2f + step * (i + 1) + Random.Range(-8f, 8f), Random.Range(-25f, 25f)),
+                            new Vector2(140, 170));
+                t.rectTransform.localRotation = Quaternion.Euler(0, 0, Random.Range(-28f, 28f));
+            }
+
+            // 글자 위를 가로지르는 선
+            for (int i = 0; i < 7; i++)
+            {
+                var c = Random.Range(0.3f, 0.6f);
+                var line = UIKit.Panel(parent, "NoiseLine", new Color(c, c, c + 0.1f, 0.85f));
+                line.raycastTarget = false;
+                UIKit.Place(line.rectTransform, center, center,
+                            new Vector2(Random.Range(-width / 2f, width / 2f), Random.Range(-height / 2f, height / 2f)),
+                            new Vector2(Random.Range(250f, 640f), Random.Range(3f, 6f)));
+                line.rectTransform.localRotation = Quaternion.Euler(0, 0, Random.Range(-40f, 40f));
+            }
+
+            // 점
+            for (int i = 0; i < 70; i++)
+            {
+                var c = Random.Range(0.3f, 0.7f);
+                var dot = UIKit.Panel(parent, "NoiseDot", new Color(c, c, c, 0.8f));
+                dot.raycastTarget = false;
+                float size = Random.Range(5f, 12f);
+                UIKit.Place(dot.rectTransform, center, center,
+                            new Vector2(Random.Range(-width / 2f, width / 2f), Random.Range(-height / 2f, height / 2f)),
+                            new Vector2(size, size));
             }
         }
 
