@@ -18,6 +18,9 @@ namespace OnlyPuzzle
         [Header("처음 볼륨 (0~100)")]
         [SerializeField] int startingVolume = 100;
 
+        [Header("처음 마우스 감도 (1~100, 100이 보통 속도). 낮을수록 답답하다")]
+        [SerializeField] int startingMouseSensitivity = 10;
+
         [Header("\"이미 있는 아이디입니다\"가 뜨는 서로 다른 아이디의 수 (같은 아이디는 횟수에 안 센다)")]
         [SerializeField] int idTakenIds = 6;
 
@@ -109,11 +112,9 @@ namespace OnlyPuzzle
         int volume;
 
         // 설정창 요소
-        Text volumeText;
-        RectTransform barFill;
-        Button downButton;
-        Button upButton;
-        bool volumeButtonsSwapped;
+        int mouseSensitivity;                 // 가짜 커서의 속도 (%) - 매번 켤 때마다 낮게 시작한다
+        VirtualCursorInput virtualCursorInput;
+        VirtualCursor virtualCursor;
 
         // 연결이 끊겨서 처음으로 돌아온 횟수. 한 번이라도 돌아왔으면
         // 아이디 중복, 비밀번호/닉네임 중복, 로그인 실패 같은 "일부러 틀리게 하기"가 사라진다.
@@ -164,6 +165,14 @@ namespace OnlyPuzzle
             volume = Mathf.Clamp(PlayerPrefs.GetInt(VolumeKey, startingVolume), 0, 100);
             ApplyVolume();
 
+            // 시작하자마자 마우스가 답답하다 (감도는 저장하지 않는다)
+            mouseSensitivity = Mathf.Clamp(startingMouseSensitivity, 1, 100);
+            if (virtualCursorInput != null)
+            {
+                virtualCursor = new GameObject("VirtualCursor").AddComponent<VirtualCursor>();
+                virtualCursor.Init(virtualCursorInput, () => mouseSensitivity / 100f);
+            }
+
             ShowMainMenu();
         }
 
@@ -207,7 +216,12 @@ namespace OnlyPuzzle
 #if ENABLE_INPUT_SYSTEM && !ENABLE_LEGACY_INPUT_MANAGER
             go.AddComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>();
 #else
-            go.AddComponent<StandaloneInputModule>();
+            var module = go.AddComponent<StandaloneInputModule>();
+#if ENABLE_INPUT_SYSTEM
+            // 진짜 마우스 대신 VirtualCursor의 위치로 버튼/입력창을 누르게 한다
+            virtualCursorInput = go.AddComponent<VirtualCursorInput>();
+            module.inputOverride = virtualCursorInput;
+#endif
 #endif
         }
 
@@ -994,82 +1008,115 @@ namespace OnlyPuzzle
 
         void CloseModal() => UIKit.Clear(modalLayer);
 
-        // ---------------------------------------------------------------- 설정 (볼륨)
+        // ---------------------------------------------------------------- 설정 (볼륨, 마우스 감도)
+
+        /// <summary>"- [바] +" 한 줄. 누를 때마다 값이 1씩 바뀌고 - / + 버튼의 위치가 서로 바뀐다.</summary>
+        class StepControl
+        {
+            public string Name;
+            public int Value, Min, Max;
+            public float LabelTop, RowTop;      // 설정 상자 위쪽에서 떨어진 거리
+            public System.Action<int> OnChanged;
+
+            public Text ValueText;
+            public RectTransform Fill;
+            public Button Down, Up;
+            public bool Swapped;
+        }
 
         void OpenSettings()
         {
             UIKit.Clear(modalLayer);
-            volumeButtonsSwapped = false;
 
             var blocker = UIKit.Panel(modalLayer, "Blocker", Dim);
             UIKit.Stretch(blocker.rectTransform);
 
             var box = UIKit.Panel(modalLayer, "Settings", Color.white);
             UIKit.Place(box.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                        Vector2.zero, new Vector2(1200, 760));
+                        Vector2.zero, new Vector2(1200, 900));
 
             var title = UIKit.Label(box.transform, "설정", 64, Ink);
             UIKit.Place(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                        new Vector2(0, -40), new Vector2(600, 100));
+                        new Vector2(0, -30), new Vector2(600, 100));
 
-            volumeText = UIKit.Label(box.transform, "", 52, Ink);
-            UIKit.Place(volumeText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                        new Vector2(0, -170), new Vector2(900, 90));
+            var volumeControl = new StepControl
+            {
+                Name = "볼륨", Value = volume, Min = 0, Max = 100, LabelTop = 140, RowTop = 215,
+                OnChanged = v =>
+                {
+                    volume = v;
+                    PlayerPrefs.SetInt(VolumeKey, v);
+                    ApplyVolume();
+                },
+            };
 
-            // 볼륨 바 (보여주기만 하는 UI, 드래그 불가)
-            var barBg = UIKit.Panel(box.transform, "Bar", BarBg);
-            UIKit.Place(barBg.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                        Vector2.zero, new Vector2(720, 44));
+            var mouseControl = new StepControl
+            {
+                Name = "마우스 감도", Value = mouseSensitivity, Min = 1, Max = 100, LabelTop = 390, RowTop = 465,
+                OnChanged = v => mouseSensitivity = v,
+            };
 
-            var fill = UIKit.Panel(barBg.transform, "Fill", Accent);
-            barFill = fill.rectTransform;
-            barFill.anchorMin = Vector2.zero;
-            barFill.anchorMax = new Vector2(1, 1);
-            barFill.offsetMin = Vector2.zero;
-            barFill.offsetMax = Vector2.zero;
-
-            // - / + 버튼 (양 끝에 있고, 누를 때마다 위치가 서로 바뀐다)
-            downButton = UIKit.MakeButton(box.transform, "-", 90, Accent, Color.white,
-                                          () => OnVolumeClicked(-1));
-            upButton = UIKit.MakeButton(box.transform, "+", 90, Accent, Color.white,
-                                        () => OnVolumeClicked(+1));
-            LayoutVolumeButtons();
+            BuildStepControl(box.transform, volumeControl);
+            BuildStepControl(box.transform, mouseControl);
 
             var close = UIKit.MakeButton(box.transform, "닫기", 44, Accent, Color.white, CloseModal);
             UIKit.Place((RectTransform)close.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                        new Vector2(0, 50), new Vector2(360, 110));
-
-            RefreshVolumeUI();
+                        new Vector2(0, 40), new Vector2(360, 110));
         }
 
-        void OnVolumeClicked(int delta)
+        void BuildStepControl(Transform parent, StepControl c)
         {
-            volume = Mathf.Clamp(volume + delta, 0, 100);
-            PlayerPrefs.SetInt(VolumeKey, volume);
-            ApplyVolume();
-            RefreshVolumeUI();
+            var top = new Vector2(0.5f, 1f);
+
+            c.ValueText = UIKit.Label(parent, "", 48, Ink);
+            UIKit.Place(c.ValueText.rectTransform, top, top, new Vector2(0, -c.LabelTop), new Vector2(900, 70));
+
+            // 바 (보여주기만 하는 UI, 드래그 불가)
+            var barBg = UIKit.Panel(parent, c.Name + " Bar", BarBg);
+            UIKit.Place(barBg.rectTransform, top, top, new Vector2(0, -(c.RowTop + 43)), new Vector2(720, 44));
+
+            var fill = UIKit.Panel(barBg.transform, "Fill", Accent);
+            c.Fill = fill.rectTransform;
+            c.Fill.anchorMin = Vector2.zero;
+            c.Fill.anchorMax = Vector2.one;
+            c.Fill.offsetMin = Vector2.zero;
+            c.Fill.offsetMax = Vector2.zero;
+
+            // - / + 버튼 (양 끝에 있고, 누를 때마다 위치가 서로 바뀐다)
+            c.Down = UIKit.MakeButton(parent, "-", 80, Accent, Color.white, () => OnStepClicked(c, -1));
+            c.Up = UIKit.MakeButton(parent, "+", 80, Accent, Color.white, () => OnStepClicked(c, +1));
+            c.Swapped = false;
+
+            LayoutStepButtons(c);
+            RefreshStep(c);
+        }
+
+        void OnStepClicked(StepControl c, int delta)
+        {
+            c.Value = Mathf.Clamp(c.Value + delta, c.Min, c.Max);
+            if (c.OnChanged != null) c.OnChanged(c.Value);
+            RefreshStep(c);
 
             // 누를 때마다 두 버튼의 위치가 바뀐다
-            volumeButtonsSwapped = !volumeButtonsSwapped;
-            LayoutVolumeButtons();
+            c.Swapped = !c.Swapped;
+            LayoutStepButtons(c);
         }
 
-        void LayoutVolumeButtons()
+        void LayoutStepButtons(StepControl c)
         {
+            var top = new Vector2(0.5f, 1f);
             // 설정 상자(가로 1200) 양 끝에 최대한 멀리 떨어뜨려 둔다
-            float downX = volumeButtonsSwapped ? 475f : -475f;
+            float downX = c.Swapped ? 485f : -485f;
             float upX = -downX;
 
-            UIKit.Place((RectTransform)downButton.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                        new Vector2(downX, 0), new Vector2(150, 150));
-            UIKit.Place((RectTransform)upButton.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                        new Vector2(upX, 0), new Vector2(150, 150));
+            UIKit.Place((RectTransform)c.Down.transform, top, top, new Vector2(downX, -c.RowTop), new Vector2(130, 130));
+            UIKit.Place((RectTransform)c.Up.transform, top, top, new Vector2(upX, -c.RowTop), new Vector2(130, 130));
         }
 
-        void RefreshVolumeUI()
+        void RefreshStep(StepControl c)
         {
-            if (volumeText != null) volumeText.text = $"볼륨  {volume} / 100";
-            if (barFill != null) barFill.anchorMax = new Vector2(volume / 100f, 1f);
+            c.ValueText.text = $"{c.Name}  {c.Value} / {c.Max}";
+            c.Fill.anchorMax = new Vector2(c.Value / (float)c.Max, 1f);
         }
 
         void ApplyVolume()
