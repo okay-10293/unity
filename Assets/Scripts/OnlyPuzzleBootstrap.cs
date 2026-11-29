@@ -19,7 +19,7 @@ namespace OnlyPuzzle
         [SerializeField] int startingVolume = 100;
 
         [Header("처음 마우스 감도 (1~100, 100이 보통 속도). 낮을수록 답답하다")]
-        [SerializeField] int startingMouseSensitivity = 10;
+        [SerializeField] int mouseSensitivityAtStart = 1;
 
         [Header("\"이미 있는 아이디입니다\"가 뜨는 서로 다른 아이디의 수 (같은 아이디는 횟수에 안 센다)")]
         [SerializeField] int idTakenIds = 6;
@@ -166,7 +166,7 @@ namespace OnlyPuzzle
             ApplyVolume();
 
             // 시작하자마자 마우스가 답답하다 (감도는 저장하지 않는다)
-            mouseSensitivity = Mathf.Clamp(startingMouseSensitivity, 1, 100);
+            mouseSensitivity = Mathf.Clamp(mouseSensitivityAtStart, 1, 100);
             if (virtualCursorInput != null)
             {
                 virtualCursor = new GameObject("VirtualCursor").AddComponent<VirtualCursor>();
