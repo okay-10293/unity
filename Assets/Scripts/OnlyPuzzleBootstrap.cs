@@ -39,6 +39,9 @@ namespace OnlyPuzzle
         [Header("로딩 중 연결이 끊겨서 처음으로 돌아가는 횟수 (그 뒤로는 정상 로딩)")]
         [SerializeField] int loadingFailTimes = 1;
 
+        [Header("개인정보 동의 목록 스크롤 속도 (작을수록 답답하다)")]
+        [SerializeField] float consentScrollSensitivity = 20f;
+
         [Header("약관 스크롤 속도 (작을수록 답답하다)")]
         [SerializeField] float termsScrollSensitivity = 4f;
 
@@ -98,6 +101,22 @@ namespace OnlyPuzzle
             "되돌릴 수 없습니다.\n정말 확실합니까?",
         };
 
+        static readonly (string text, bool required)[] ConsentItems =
+        {
+            ("[필수] 개인정보 수집 및 이용에 동의합니다.", true),
+            ("[필수] 개인정보 제3자 제공에 동의합니다.", true),
+            ("[선택] 마케팅 정보 수신에 동의합니다.", false),
+            ("[필수] 만 14세 이상입니다.", true),
+            ("[필수] 개인정보 처리 위탁에 동의합니다.", true),
+            ("[선택] 야간 광고성 정보 수신에 동의합니다.", false),
+            ("[선택] 맞춤형 광고를 위한 개인정보 활용에 동의합니다.", false),
+            ("[선택] 위치정보 이용에 동의합니다.", false),
+            ("[필수] 이용 중 발생하는 짜증에 동의합니다.", true),
+            ("[선택] 개발자의 안부 인사 수신에 동의합니다.", false),
+            ("[선택] 이벤트 및 혜택 알림 수신에 동의합니다.", false),
+            ("[필수] 위 모든 내용을 읽었음을 확인합니다.", true),
+        };
+
         // 색상 (일부러 평범하고 깔끔하게)
         static readonly Color Bg = new Color(0.96f, 0.97f, 1f);
         static readonly Color Ink = new Color(0.15f, 0.17f, 0.25f);
@@ -120,6 +139,11 @@ namespace OnlyPuzzle
         // 아이디 중복, 비밀번호/닉네임 중복, 로그인 실패 같은 "일부러 틀리게 하기"가 사라진다.
         int disconnectCount;
         bool MercyMode => disconnectCount > 0;
+
+        // 개인정보 동의 화면 요소
+        bool[] consentChecked;
+        Image[] consentMarks;
+        Image consentAllMark;
 
         // 로그인 / 캡차 화면 요소
         int loginFakeFails;
@@ -355,7 +379,7 @@ namespace OnlyPuzzle
 
                 var lead = UIKit.Label(row, article.LinkLead, 34, Ink, TextAnchor.UpperLeft);
                 lead.horizontalOverflow = HorizontalWrapMode.Overflow;
-                MakeHiddenLink(row, article.LinkWord, 34, Ink, ShowLogin);
+                MakeHiddenLink(row, article.LinkWord, 34, Ink, ShowPrivacyConsent);
             }
 
             // 스크롤바 (가늘다)
@@ -406,6 +430,185 @@ namespace OnlyPuzzle
 
             var deny = UIKit.MakeButton(screenLayer, "동의하지 않습니다", 48, Accent, Color.white, ShowMainMenu);
             UIKit.PlaceTopLeft((RectTransform)deny.transform, denyX, 860, 560, 130);
+        }
+
+        // ---------------------------------------------------------------- 개인정보 수집 · 이용 동의
+
+        void ShowPrivacyConsent()
+        {
+            CloseModal();
+            UIKit.Clear(screenLayer);
+            noticeButton = null;
+            noticeLabel = null;
+            termsScroll = null;
+
+            var bg = UIKit.Panel(screenLayer, "Background", Bg);
+            UIKit.Stretch(bg.rectTransform);
+
+            var title = UIKit.Label(screenLayer, "개인정보 수집 및 이용 동의", 60, Ink);
+            UIKit.PlaceTopLeft(title.rectTransform, 360, 30, 1200, 100);
+
+            consentChecked = new bool[ConsentItems.Length];
+            consentMarks = new Image[ConsentItems.Length];
+
+            // 전체 동의 (선택 항목까지 한꺼번에 체크된다)
+            var allRow = UIKit.NewRect("AllRow", screenLayer);
+            UIKit.PlaceTopLeft(allRow, 360, 140, 1200, 90);
+            consentAllMark = BuildCheckRow(allRow, "<b>전체 동의 (선택 항목 포함)</b>", ToggleAllConsent);
+
+            // 목록 (스크롤해야 끝까지 보인다)
+            var content = BuildScrollArea(360, 250, 1200, 560, consentScrollSensitivity);
+            for (int i = 0; i < ConsentItems.Length; i++)
+            {
+                int index = i;
+                var row = UIKit.NewRect("Row", content);
+                var layoutElement = row.gameObject.AddComponent<LayoutElement>();
+                layoutElement.preferredHeight = 90;
+                consentMarks[i] = BuildCheckRow(row, ConsentItems[i].text, () => ToggleConsent(index));
+            }
+
+            var ok = UIKit.MakeButton(screenLayer, "동의하고 계속", 48, Accent, Color.white, OnConsentContinue);
+            UIKit.PlaceTopLeft((RectTransform)ok.transform, 700, 850, 520, 120);
+        }
+
+        /// <summary>체크박스(작은 네모 칸만 눌린다) + 글씨 한 줄. 체크 표시 Image를 돌려준다.</summary>
+        Image BuildCheckRow(RectTransform row, string label, System.Action onToggle)
+        {
+            var box = UIKit.Panel(row, "Checkbox", Color.white);
+            AddOutline(box.gameObject);
+            UIKit.Place(box.rectTransform, new Vector2(0, 0.5f), new Vector2(0, 0.5f),
+                        new Vector2(30, 0), new Vector2(60, 60));
+
+            var button = box.gameObject.AddComponent<Button>();
+            button.targetGraphic = box;
+            button.onClick.AddListener(() => onToggle());
+
+            var mark = UIKit.Panel(box.transform, "Mark", Accent);
+            mark.rectTransform.anchorMin = Vector2.zero;
+            mark.rectTransform.anchorMax = Vector2.one;
+            mark.rectTransform.offsetMin = new Vector2(10, 10);
+            mark.rectTransform.offsetMax = new Vector2(-10, -10);
+            mark.raycastTarget = false;
+            mark.gameObject.SetActive(false);
+
+            var text = UIKit.Label(row, label, 36, Ink, TextAnchor.MiddleLeft);
+            text.rectTransform.anchorMin = Vector2.zero;
+            text.rectTransform.anchorMax = Vector2.one;
+            text.rectTransform.offsetMin = new Vector2(120, 0);
+            text.rectTransform.offsetMax = new Vector2(-20, 0);
+
+            return mark;
+        }
+
+        /// <summary>세로 스크롤 영역을 만들고 내용을 넣을 Content를 돌려준다.</summary>
+        RectTransform BuildScrollArea(float x, float y, float w, float h, float sensitivity)
+        {
+            var frame = UIKit.Panel(screenLayer, "ScrollFrame", Color.white);
+            AddOutline(frame.gameObject);
+            UIKit.PlaceTopLeft(frame.rectTransform, x, y, w, h);
+
+            var viewport = UIKit.Panel(frame.transform, "Viewport", Color.white);
+            viewport.rectTransform.anchorMin = Vector2.zero;
+            viewport.rectTransform.anchorMax = Vector2.one;
+            viewport.rectTransform.offsetMin = Vector2.zero;
+            viewport.rectTransform.offsetMax = new Vector2(-30, 0);
+            viewport.gameObject.AddComponent<RectMask2D>();
+
+            var content = UIKit.NewRect("Content", viewport.transform);
+            content.anchorMin = new Vector2(0, 1);
+            content.anchorMax = new Vector2(1, 1);
+            content.pivot = new Vector2(0.5f, 1f);
+            content.anchoredPosition = Vector2.zero;
+            content.sizeDelta = Vector2.zero;
+
+            var layout = content.gameObject.AddComponent<VerticalLayoutGroup>();
+            layout.padding = new RectOffset(20, 20, 15, 15);
+            layout.spacing = 10;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = true;
+            layout.childForceExpandHeight = false;
+
+            var fitter = content.gameObject.AddComponent<ContentSizeFitter>();
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            // 가는 스크롤바
+            var barImg = UIKit.Panel(frame.transform, "Scrollbar", BarBg);
+            var barRt = barImg.rectTransform;
+            barRt.anchorMin = new Vector2(1, 0);
+            barRt.anchorMax = new Vector2(1, 1);
+            barRt.pivot = new Vector2(1, 0.5f);
+            barRt.anchoredPosition = Vector2.zero;
+            barRt.sizeDelta = new Vector2(24, 0);
+
+            var sliding = UIKit.NewRect("Sliding Area", barRt);
+            UIKit.Stretch(sliding);
+            var handle = UIKit.Panel(sliding, "Handle", Accent);
+            UIKit.Stretch(handle.rectTransform);
+
+            var scrollbar = barImg.gameObject.AddComponent<Scrollbar>();
+            scrollbar.handleRect = handle.rectTransform;
+            scrollbar.targetGraphic = handle;
+            scrollbar.direction = Scrollbar.Direction.BottomToTop;
+
+            var scroll = frame.gameObject.AddComponent<ScrollRect>();
+            scroll.viewport = viewport.rectTransform;
+            scroll.content = content;
+            scroll.horizontal = false;
+            scroll.vertical = true;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.inertia = false;
+            scroll.scrollSensitivity = sensitivity;
+            scroll.verticalScrollbar = scrollbar;
+            scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.Permanent;
+
+            return content;
+        }
+
+        void ToggleConsent(int index)
+        {
+            consentChecked[index] = !consentChecked[index];
+            RefreshConsent();
+        }
+
+        void ToggleAllConsent()
+        {
+            bool turnOn = !AllConsentChecked();
+            for (int i = 0; i < consentChecked.Length; i++) consentChecked[i] = turnOn;
+            RefreshConsent();
+        }
+
+        bool AllConsentChecked()
+        {
+            for (int i = 0; i < consentChecked.Length; i++)
+                if (!consentChecked[i]) return false;
+            return true;
+        }
+
+        void RefreshConsent()
+        {
+            for (int i = 0; i < consentMarks.Length; i++)
+                consentMarks[i].gameObject.SetActive(consentChecked[i]);
+            consentAllMark.gameObject.SetActive(AllConsentChecked());
+        }
+
+        void OnConsentContinue()
+        {
+            for (int i = 0; i < ConsentItems.Length; i++)
+            {
+                if (ConsentItems[i].required && !consentChecked[i])
+                {
+                    // 필수 항목을 빼먹으면 체크가 전부 풀린다
+                    ShowNotice("필수 항목에 모두 동의해주세요.", () =>
+                    {
+                        for (int k = 0; k < consentChecked.Length; k++) consentChecked[k] = false;
+                        RefreshConsent();
+                    });
+                    return;
+                }
+            }
+
+            ShowLogin();
         }
 
         // ---------------------------------------------------------------- 회원가입 / 로그인
