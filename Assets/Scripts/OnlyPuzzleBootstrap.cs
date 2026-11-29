@@ -24,7 +24,7 @@ namespace OnlyPuzzle
         [SerializeField] int nickTakenTimes = 3;
 
         [Header("아이디/비밀번호가 맞아도 \"틀렸다\"고 하는 로그인 횟수")]
-        [SerializeField] int loginFakeFailTimes = 5;
+        [SerializeField] int fakeLoginFailures = 1;
 
         [Header("캡차: 정답을 골라도 \"한 번 더 확인\"이 뜨는 횟수")]
         [SerializeField] int captchaFakeFailTimes = 3;
@@ -531,7 +531,7 @@ namespace OnlyPuzzle
             }
 
             // 맞게 입력해도 한동안은 틀렸다고 한다
-            if (loginFakeFails < loginFakeFailTimes)
+            if (loginFakeFails < fakeLoginFailures)
             {
                 loginFakeFails++;
                 ShowNotice("아이디 또는 비밀번호가 일치하지 않습니다.");
