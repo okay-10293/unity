@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -31,6 +32,9 @@ namespace OnlyPuzzle
 
         [Header("캡차: 진짜로 틀린 횟수가 이만큼 되면 그냥 통과")]
         [SerializeField] int captchaWrongToPass = 5;
+
+        [Header("로딩 중 연결이 끊겨서 처음으로 돌아가는 횟수 (그 뒤로는 정상 로딩)")]
+        [SerializeField] int loadingFailTimes = 1;
 
         [Header("약관 스크롤 속도 (작을수록 답답하다)")]
         [SerializeField] float termsScrollSensitivity = 4f;
@@ -109,6 +113,11 @@ namespace OnlyPuzzle
         Button downButton;
         Button upButton;
         bool volumeButtonsSwapped;
+
+        // 연결이 끊겨서 처음으로 돌아온 횟수. 한 번이라도 돌아왔으면
+        // 아이디 중복, 비밀번호/닉네임 중복, 로그인 실패 같은 "일부러 틀리게 하기"가 사라진다.
+        int disconnectCount;
+        bool MercyMode => disconnectCount > 0;
 
         // 로그인 / 캡차 화면 요소
         int loginFakeFails;
@@ -428,7 +437,7 @@ namespace OnlyPuzzle
             }
 
             // 아이디는 한동안 무조건 "이미 있는 아이디"
-            if (idAttempts < idTakenTimes)
+            if (!MercyMode && idAttempts < idTakenTimes)
             {
                 string msg = IdTakenMessages[Mathf.Min(idAttempts, IdTakenMessages.Length - 1)];
                 idAttempts++;
@@ -459,7 +468,7 @@ namespace OnlyPuzzle
                 return;
             }
 
-            if (!passwordTakenShown)
+            if (!MercyMode && !passwordTakenShown)
             {
                 passwordTakenShown = true;
                 passwordHistory.Add(pw);
@@ -528,7 +537,7 @@ namespace OnlyPuzzle
             }
 
             // 맞게 입력해도 한동안은 틀렸다고 한다
-            if (loginFakeFails < fakeLoginFailures)
+            if (!MercyMode && loginFakeFails < fakeLoginFailures)
             {
                 loginFakeFails++;
                 ShowNotice("아이디 또는 비밀번호가 일치하지 않습니다.");
@@ -581,7 +590,7 @@ namespace OnlyPuzzle
             }
 
             // 규칙을 다 통과해도 한동안은 "이미 사용 중"
-            if (nickTakenShown < nickTakenTimes)
+            if (!MercyMode && nickTakenShown < nickTakenTimes)
             {
                 string msg = NickTakenMessages[Mathf.Min(nickTakenShown, NickTakenMessages.Length - 1)];
                 nickTakenShown++;
@@ -720,7 +729,7 @@ namespace OnlyPuzzle
                 // 진짜로 계속 틀리면 사람으로 인정하고 통과시켜 준다
                 if (captchaWrongCount >= captchaWrongToPass)
                 {
-                    ShowNotice("이렇게 틀리는 걸 보니\n사람임이 틀림없군요.", ShowGamePlaceholder);
+                    ShowNotice("이렇게 틀리는 걸 보니\n사람임이 틀림없군요.\n로그인이 완료되었습니다.", ShowLoading);
                     return;
                 }
 
@@ -736,7 +745,7 @@ namespace OnlyPuzzle
                 return;
             }
 
-            ShowNotice("인증되었습니다.\n당신은 로봇이 아닙니다.", ShowGamePlaceholder);
+            ShowNotice("인증되었습니다.\n로그인이 완료되었습니다.", ShowLoading);
         }
 
         static void AddOutline(GameObject go)
@@ -787,6 +796,76 @@ namespace OnlyPuzzle
                             new Vector2(Random.Range(-width / 2f, width / 2f), Random.Range(-height / 2f, height / 2f)),
                             new Vector2(size, size));
             }
+        }
+
+        // ---------------------------------------------------------------- 로딩
+
+        void ShowLoading()
+        {
+            CloseModal();
+            UIKit.Clear(screenLayer);
+
+            var bg = UIKit.Panel(screenLayer, "Background", Bg);
+            UIKit.Stretch(bg.rectTransform);
+
+            var title = UIKit.Label(screenLayer, "Only Puzzle", 120, Ink);
+            UIKit.PlaceTopLeft(title.rectTransform, 360, 250, 1200, 170);
+
+            var sub = UIKit.Label(screenLayer, "게임을 불러오는 중입니다", 44, Sub);
+            UIKit.PlaceTopLeft(sub.rectTransform, 360, 430, 1200, 80);
+
+            var percent = UIKit.Label(screenLayer, "0%", 56, Ink);
+            UIKit.PlaceTopLeft(percent.rectTransform, 660, 780, 600, 90);
+
+            var barBg = UIKit.Panel(screenLayer, "LoadingBar", BarBg);
+            UIKit.PlaceTopLeft(barBg.rectTransform, 360, 880, 1200, 44);
+
+            var fill = UIKit.Panel(barBg.transform, "Fill", Accent);
+            fill.rectTransform.anchorMin = Vector2.zero;
+            fill.rectTransform.anchorMax = new Vector2(0f, 1f);
+            fill.rectTransform.offsetMin = Vector2.zero;
+            fill.rectTransform.offsetMax = Vector2.zero;
+
+            var status = UIKit.Label(screenLayer, "", 40, Sub);
+            UIKit.PlaceTopLeft(status.rectTransform, 360, 950, 1200, 70);
+
+            bool willFail = disconnectCount < loadingFailTimes;
+            StartCoroutine(LoadingRoutine(fill.rectTransform, percent, status, willFail));
+        }
+
+        /// <summary>처음엔 빠르게 차다가 점점 느려져서 98%에서 멈추고, 지연 안내 6초 뒤 연결이 끊긴다.</summary>
+        IEnumerator LoadingRoutine(RectTransform fill, Text percentText, Text statusText, bool willFail)
+        {
+            float cap = willFail ? 98f : 100f;
+            float value = 0f;
+
+            while (value < cap)
+            {
+                float speed = 45f * Mathf.Pow(1f - value / cap, 2f) + 0.7f;   // 퍼센트/초
+                value = Mathf.Min(cap, value + speed * Time.deltaTime);
+                fill.anchorMax = new Vector2(value / 100f, 1f);
+                percentText.text = Mathf.FloorToInt(value) + "%";
+                yield return null;
+            }
+
+            if (!willFail)
+            {
+                yield return new WaitForSeconds(0.6f);
+                ShowGamePlaceholder();
+                yield break;
+            }
+
+            yield return new WaitForSeconds(1.5f);
+            statusText.text = "네트워크 연결이 지연되고 있습니다...";
+
+            yield return new WaitForSeconds(6f);
+            ShowNotice("연결이 끊겼습니다.", () =>
+            {
+                disconnectCount++;
+                registeredId = null;    // 처음부터 다시 가입해야 한다
+                registeredPw = null;
+                ShowMainMenu();
+            });
         }
 
         /// <summary>확인 버튼 하나짜리 알림창.</summary>
