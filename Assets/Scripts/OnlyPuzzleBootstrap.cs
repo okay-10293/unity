@@ -26,8 +26,11 @@ namespace OnlyPuzzle
         [Header("아이디/비밀번호가 맞아도 \"틀렸다\"고 하는 로그인 횟수")]
         [SerializeField] int fakeLoginFailures = 1;
 
-        [Header("캡차: 정답을 입력해도 실패로 처리하는 횟수")]
-        [SerializeField] int captchaFakeFailTimes = 3;
+        [Header("캡차: 정답을 입력해도 일부러 실패시키는 횟수")]
+        [SerializeField] int captchaCorrectRejects = 2;
+
+        [Header("캡차: 진짜로 틀린 횟수가 이만큼 되면 그냥 통과")]
+        [SerializeField] int captchaWrongToPass = 5;
 
         [Header("약관 스크롤 속도 (작을수록 답답하다)")]
         [SerializeField] float termsScrollSensitivity = 4f;
@@ -110,6 +113,7 @@ namespace OnlyPuzzle
         // 로그인 / 캡차 화면 요소
         int loginFakeFails;
         int captchaFakeFails;
+        int captchaWrongCount;
         int captchaLength = 6;          // 새로고침을 누를 때마다 글자가 늘어난다 (최대 9)
         string captchaAnswer;
         InputField captchaInput;
@@ -617,6 +621,7 @@ namespace OnlyPuzzle
             CloseModal();
             UIKit.Clear(screenLayer);
             captchaFakeFails = 0;
+            captchaWrongCount = 0;
             captchaLength = 6;
 
             var bg = UIKit.Panel(screenLayer, "Background", Bg);
@@ -665,7 +670,7 @@ namespace OnlyPuzzle
             var header = UIKit.Panel(screenLayer, "Header", Accent);
             UIKit.PlaceTopLeft(header.rectTransform, 550, 20, 820, 170);
             var headerText = UIKit.Label(header.transform,
-                "보이는 글자를 그대로 입력하세요\n<size=32>(대소문자를 구분합니다)</size>", 44, Color.white);
+                "보이는 글자를 그대로 입력하세요", 44, Color.white);
             UIKit.Stretch(headerText.rectTransform);
 
             // 일그러진 글자 이미지
@@ -678,15 +683,18 @@ namespace OnlyPuzzle
             captchaInput.characterLimit = 12;
             UIKit.PlaceTopLeft((RectTransform)captchaInput.transform, 640, 530, 640, 100);
 
+            var caseHint = UIKit.Label(screenLayer, "(대소문자를 구분합니다)", 30, Sub);
+            UIKit.PlaceTopLeft(caseHint.rectTransform, 640, 636, 640, 44);
+
             var grey = new Color(0.6f, 0.62f, 0.7f);
             var refresh = UIKit.MakeButton(screenLayer, "새로고침", 40, grey, Color.white, OnCaptchaRefresh);
-            UIKit.PlaceTopLeft((RectTransform)refresh.transform, 640, 660, 310, 100);
+            UIKit.PlaceTopLeft((RectTransform)refresh.transform, 640, 695, 310, 100);
 
             var skip = UIKit.MakeButton(screenLayer, "건너뛰기", 40, grey, Color.white, OnCaptchaSkip);
-            UIKit.PlaceTopLeft((RectTransform)skip.transform, 970, 660, 310, 100);
+            UIKit.PlaceTopLeft((RectTransform)skip.transform, 970, 695, 310, 100);
 
             var submit = UIKit.MakeButton(screenLayer, "확인", 48, Accent, Color.white, OnCaptchaSubmit);
-            UIKit.PlaceTopLeft((RectTransform)submit.transform, 640, 790, 640, 110);
+            UIKit.PlaceTopLeft((RectTransform)submit.transform, 640, 815, 640, 110);
         }
 
         /// <summary>새로고침: 더 긴 글자로 바뀐다. (쉬워지지 않는다)</summary>
@@ -707,12 +715,21 @@ namespace OnlyPuzzle
 
             if (typed != captchaAnswer)
             {
+                captchaWrongCount++;
+
+                // 진짜로 계속 틀리면 사람으로 인정하고 통과시켜 준다
+                if (captchaWrongCount >= captchaWrongToPass)
+                {
+                    ShowNotice("이렇게 틀리는 걸 보니\n사람임이 틀림없군요.", ShowGamePlaceholder);
+                    return;
+                }
+
                 ShowNotice(CaptchaFailMessage, ShowCaptchaChallenge);
                 return;
             }
 
             // 정답을 입력해도 몇 번은 실패 (문구는 똑같다)
-            if (captchaFakeFails < captchaFakeFailTimes)
+            if (captchaFakeFails < captchaCorrectRejects)
             {
                 captchaFakeFails++;
                 ShowNotice(CaptchaFailMessage, ShowCaptchaChallenge);
