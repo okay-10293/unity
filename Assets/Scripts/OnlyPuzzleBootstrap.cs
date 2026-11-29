@@ -70,12 +70,8 @@ namespace OnlyPuzzle
 
         static readonly string[] CaptchaNames = { "신호등", "횡단보도", "버스", "나무", "소화전" };
 
-        static readonly string[] CaptchaFakeFailMessages =
-        {
-            "한 번 더 확인해주세요.",
-            "인증에 실패했습니다.\n다시 시도해주세요.",
-            "아직 로봇일 가능성이 있습니다.\n다시 시도해주세요.",
-        };
+        // 캡차 실패 문구는 하나로 통일 (진짜 틀린 건지, 일부러 실패시킨 건지 구분이 안 되게)
+        const string CaptchaFailMessage = "인증에 실패했습니다.\n다시 시도해주세요.";
 
         static readonly string[] NickTakenMessages =
         {
@@ -733,16 +729,15 @@ namespace OnlyPuzzle
 
             if (!correct)
             {
-                ShowNotice("선택이 올바르지 않습니다.\n새로운 이미지로 다시 시도합니다.", ShowCaptchaChallenge);
+                ShowNotice(CaptchaFailMessage, ShowCaptchaChallenge);
                 return;
             }
 
             // 정답을 골라도 몇 번은 실패
             if (captchaFakeFails < captchaFakeFailTimes)
             {
-                string msg = CaptchaFakeFailMessages[Mathf.Min(captchaFakeFails, CaptchaFakeFailMessages.Length - 1)];
                 captchaFakeFails++;
-                ShowNotice(msg, ShowCaptchaChallenge);
+                ShowNotice(CaptchaFailMessage, ShowCaptchaChallenge);
                 return;
             }
 
