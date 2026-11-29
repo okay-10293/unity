@@ -881,9 +881,7 @@ namespace OnlyPuzzle
             yield return new WaitForSeconds(6f);
             ShowNotice("연결이 끊겼습니다.", () =>
             {
-                disconnectCount++;
-                registeredId = null;    // 처음부터 다시 가입해야 한다
-                registeredPw = null;
+                disconnectCount++;      // 가입한 계정(registeredId/Pw)은 그대로 둔다
                 ShowMainMenu();
             });
         }
