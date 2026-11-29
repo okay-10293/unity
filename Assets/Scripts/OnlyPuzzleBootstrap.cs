@@ -497,10 +497,15 @@ namespace OnlyPuzzle
             var login = UIKit.MakeButton(screenLayer, "로그인", 52, Accent, Color.white, OnLoginPressed);
             UIKit.PlaceTopLeft((RectTransform)login.transform, 700, 700, 520, 130);
 
-            var hint = UIKit.Label(screenLayer, "아직 계정이 없으신가요?", 32, Sub);
-            UIKit.PlaceTopLeft(hint.rectTransform, 660, 865, 600, 50);
+            // 처음엔 "계정이 없으신가요?", 가입을 마치고 돌아온 뒤에는 "잊으셨습니까?"
+            bool hasAccount = registeredId != null;
+            string hintText = hasAccount ? "아이디 또는 비밀번호를 잊으셨습니까?" : "아직 계정이 없으신가요?";
+            string linkText = hasAccount ? "그럼 회원가입하세요" : "회원가입하기";
 
-            var signUp = UIKit.MakeButton(screenLayer, "회원가입하기", 44, Color.white, Accent, ShowSignUp);
+            var hint = UIKit.Label(screenLayer, hintText, 32, Sub);
+            UIKit.PlaceTopLeft(hint.rectTransform, 560, 865, 800, 50);
+
+            var signUp = UIKit.MakeButton(screenLayer, linkText, 44, Color.white, Accent, ShowSignUp);
             var outline = signUp.gameObject.AddComponent<Outline>();
             outline.effectColor = Accent;
             outline.effectDistance = new Vector2(3f, -3f);
