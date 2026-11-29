@@ -73,15 +73,7 @@ namespace OnlyPuzzle
             "이미 있는 아이디입니다.\n(1,204,332번째 사용자가 쓰고 있습니다)",
         };
 
-        // 같은 아이디를 또 넣었을 때 (2번째, 3번째, 4번째 시도)
-        static readonly string[] IdRepeatMessages =
-        {
-            "같은 아이디입니다.\n이미 있다고 말씀드렸습니다.",
-            "방금도 말씀드렸는데요.\n이미 있는 아이디입니다.",
-            "계속 입력하셔도\n이미 있는 아이디입니다.",
-        };
-
-        // 같은 아이디로 5번째 시도부터
+        // 같은 아이디로 딱 6번째 시도했을 때만 (1~5번째는 처음과 같은 문구)
         const string IdRepeatFinalMessage = "진짜 있다니까요.\n아이디 좀 바꾸세요.";
 
         // 캡차 실패 문구는 하나로 통일 (진짜 틀린 건지, 일부러 실패시킨 건지 구분이 안 되게)
@@ -148,6 +140,8 @@ namespace OnlyPuzzle
         Text triesLabel;
         // 이미 "있다"고 한 아이디와 그 아이디로 시도한 횟수 (대소문자 구분 없음)
         readonly Dictionary<string, int> idTryCounts =
+            new Dictionary<string, int>(System.StringComparer.OrdinalIgnoreCase);
+        readonly Dictionary<string, int> idMessageIndex =
             new Dictionary<string, int>(System.StringComparer.OrdinalIgnoreCase);
         int signUpTries;
         bool passwordTakenShown;
@@ -404,6 +398,7 @@ namespace OnlyPuzzle
             termsScroll = null;
 
             idTryCounts.Clear();
+            idMessageIndex.Clear();
             signUpTries = 0;
             passwordTakenShown = false;
             passwordHistory.Clear();
@@ -449,23 +444,23 @@ namespace OnlyPuzzle
 
             if (!MercyMode)
             {
-                // 이미 "있다"고 했던 아이디를 또 넣으면 횟수는 안 줄고, 말투만 점점 짜증스러워진다
+                // 이미 "있다"고 했던 아이디를 또 넣으면 횟수는 안 줄고,
+                // 1~5번째는 처음과 같은 문구, 딱 6번째만 "진짜 있다니까요"
                 if (idTryCounts.TryGetValue(id, out int tries))
                 {
                     tries++;
                     idTryCounts[id] = tries;
-                    string repeatMsg = tries >= 5
-                        ? IdRepeatFinalMessage
-                        : IdRepeatMessages[tries - 2];
-                    ShowNotice(repeatMsg);
+                    ShowNotice(tries == 6 ? IdRepeatFinalMessage : IdTakenMessages[idMessageIndex[id]]);
                     return;
                 }
 
                 // 서로 다른 아이디가 idTakenIds 개가 될 때까지 무조건 "이미 있는 아이디"
                 if (idTryCounts.Count < idTakenIds)
                 {
+                    int msgIndex = Mathf.Min(idTryCounts.Count, IdTakenMessages.Length - 1);
                     idTryCounts[id] = 1;
-                    ShowNotice(IdTakenMessages[Mathf.Min(idTryCounts.Count - 1, IdTakenMessages.Length - 1)]);
+                    idMessageIndex[id] = msgIndex;
+                    ShowNotice(IdTakenMessages[msgIndex]);
                     return;
                 }
             }
