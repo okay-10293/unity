@@ -171,6 +171,13 @@ namespace OnlyPuzzle
             {
                 virtualCursor = new GameObject("VirtualCursor").AddComponent<VirtualCursor>();
                 virtualCursor.Init(virtualCursorInput, () => mouseSensitivity / 100f);
+                Debug.Log("[OnlyPuzzle] 가짜 마우스 커서 켜짐 (감도 " + mouseSensitivity + "%)");
+            }
+            else
+            {
+                Debug.LogWarning("[OnlyPuzzle] 가짜 마우스 커서를 켜지 못했습니다. " +
+                                 "Project Settings > Player > Active Input Handling 이 'Both'인지, " +
+                                 "씬에 다른 EventSystem이 없는지 확인하세요.");
             }
 
             ShowMainMenu();
