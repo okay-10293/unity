@@ -155,6 +155,7 @@ namespace OnlyPuzzle
         bool[] consentChecked;
         Image[] consentMarks;
         ScrollRect consentScroll;
+        Coroutine consentScrollRoutine;
 
         // 로그인 / 캡차 화면 요소
         int loginFakeFails;
@@ -517,7 +518,7 @@ namespace OnlyPuzzle
             viewport.rectTransform.anchorMin = Vector2.zero;
             viewport.rectTransform.anchorMax = Vector2.one;
             viewport.rectTransform.offsetMin = Vector2.zero;
-            viewport.rectTransform.offsetMax = new Vector2(-30, 0);
+            viewport.rectTransform.offsetMax = Vector2.zero;     // 스크롤바가 없으니 오른쪽 여백도 없다
             viewport.gameObject.AddComponent<RectMask2D>();
 
             var content = UIKit.NewRect("Content", viewport.transform);
@@ -538,25 +539,6 @@ namespace OnlyPuzzle
             var fitter = content.gameObject.AddComponent<ContentSizeFitter>();
             fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-            // 가는 스크롤바
-            var barImg = UIKit.Panel(frame.transform, "Scrollbar", BarBg);
-            var barRt = barImg.rectTransform;
-            barRt.anchorMin = new Vector2(1, 0);
-            barRt.anchorMax = new Vector2(1, 1);
-            barRt.pivot = new Vector2(1, 0.5f);
-            barRt.anchoredPosition = Vector2.zero;
-            barRt.sizeDelta = new Vector2(24, 0);
-
-            var sliding = UIKit.NewRect("Sliding Area", barRt);
-            UIKit.Stretch(sliding);
-            var handle = UIKit.Panel(sliding, "Handle", Accent);
-            UIKit.Stretch(handle.rectTransform);
-
-            var scrollbar = barImg.gameObject.AddComponent<Scrollbar>();
-            scrollbar.handleRect = handle.rectTransform;
-            scrollbar.targetGraphic = handle;
-            scrollbar.direction = Scrollbar.Direction.BottomToTop;
-
             var scroll = frame.gameObject.AddComponent<ScrollRect>();
             scroll.viewport = viewport.rectTransform;
             scroll.content = content;
@@ -565,8 +547,6 @@ namespace OnlyPuzzle
             scroll.movementType = ScrollRect.MovementType.Clamped;
             scroll.inertia = false;
             scroll.scrollSensitivity = sensitivity;
-            scroll.verticalScrollbar = scrollbar;
-            scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.Permanent;
             consentScroll = scroll;
 
             return content;
@@ -580,9 +560,41 @@ namespace OnlyPuzzle
             // 하나 고를 때마다 목록이 맨 위로 올라간다 (다음 필수 항목을 찾으려면 다시 내려야 한다)
             if (consentScroll != null)
             {
-                consentScroll.StopMovement();
-                consentScroll.verticalNormalizedPosition = 1f;
+                if (consentScrollRoutine != null) StopCoroutine(consentScrollRoutine);
+                consentScrollRoutine = StartCoroutine(ScrollConsentToTop());
             }
+        }
+
+        /// <summary>순간이동이 아니라, 아주 빠르게 쭉 올라가는 것처럼 보이게 한다.</summary>
+        IEnumerator ScrollConsentToTop()
+        {
+            var scroll = consentScroll;
+            scroll.StopMovement();
+
+            float start = scroll.verticalNormalizedPosition;
+            if (start >= 0.999f)
+            {
+                scroll.verticalNormalizedPosition = 1f;
+                yield break;
+            }
+
+            // 올라갈 거리가 멀수록 조금 더 걸리지만 항상 눈 깜짝할 사이
+            float distance = (scroll.content.rect.height - scroll.viewport.rect.height) * (1f - start);
+            float duration = Mathf.Clamp(distance / 6000f, 0.15f, 0.5f);
+
+            float t = 0f;
+            while (t < 1f)
+            {
+                if (scroll == null) yield break;     // 화면이 바뀌었으면 그만
+
+                t += Time.unscaledDeltaTime / duration;
+                float k = Mathf.Clamp01(t);
+                float eased = k < 0.5f ? 2f * k * k : 1f - Mathf.Pow(-2f * k + 2f, 2f) / 2f;   // 천천히-빠르게-천천히
+                scroll.verticalNormalizedPosition = Mathf.Lerp(start, 1f, eased);
+                yield return null;
+            }
+
+            if (scroll != null) scroll.verticalNormalizedPosition = 1f;
         }
 
         void RefreshConsent()
