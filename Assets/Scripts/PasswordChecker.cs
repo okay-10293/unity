@@ -19,18 +19,16 @@ namespace OnlyPuzzle
             if (pw.Length > 20) return "비밀번호는 20자를 넘을 수 없습니다.";
             if (pw.IndexOf(' ') >= 0) return "비밀번호에 공백을 사용할 수 없습니다.";
 
-            if (!Has(pw, IsUpper)) return "대문자가 하나 이상 포함되어야 합니다.";
-            if (!Has(pw, IsLower)) return "소문자가 하나 이상 포함되어야 합니다.";
-            if (!Has(pw, IsDigit)) return "숫자가 하나 이상 포함되어야 합니다.";
-            if (!Has(pw, IsSymbol)) return "특수기호를 사용해야 합니다.";
+            if (!Has(pw, IsUpper)) return "비밀번호에는 대문자가 하나 이상 포함되어야 합니다.";
+            if (!Has(pw, IsLower)) return "비밀번호에는 소문자가 하나 이상 포함되어야 합니다.";
+            if (!Has(pw, IsDigit)) return "비밀번호에는 숫자가 하나 이상 포함되어야 합니다.";
+            if (!Has(pw, IsSymbol)) return "비밀번호에는 특수기호가 하나 이상 포함되어야 합니다.";
 
             foreach (char c in pw)
             {
                 if (!(IsUpper(c) || IsLower(c) || IsDigit(c) || IsSymbol(c) || IsHangul(c)))
-                    return "사용할 수 없는 문자가 포함되어 있습니다.\n(사용 가능한 특수기호: ! @ # $ % ^ & *)";
+                    return "비밀번호에 사용할 수 없는 문자가 포함되어 있습니다.\n(사용 가능한 특수기호: ! @ # $ % ^ & *)";
             }
-
-            if (!Has(pw, IsHangul)) return "한글이 한 글자 이상 포함되어야 합니다.";
 
             if (IsSymbol(pw[0]) || IsSymbol(pw[pw.Length - 1]))
                 return "특수기호는 비밀번호의 맨 앞이나 맨 끝에 올 수 없습니다.";
@@ -38,8 +36,8 @@ namespace OnlyPuzzle
             if (id.Length > 0 && pw.ToLowerInvariant().Contains(id.ToLowerInvariant()))
                 return "비밀번호에 아이디가 포함되어 있습니다.";
 
-            if (HasRepeat(pw)) return "같은 문자를 3번 이상 연속해서 사용할 수 없습니다.";
-            if (HasDigitSequence(pw)) return "연속된 숫자(123, 321 등)는 사용할 수 없습니다.";
+            if (HasRepeat(pw)) return "비밀번호에 같은 문자를 3번 이상 연속해서 사용할 수 없습니다.";
+            if (HasDigitSequence(pw)) return "비밀번호에 연속된 숫자(123, 321 등)는 사용할 수 없습니다.";
             if (IsEasy(pw)) return "너무 유추하기 쉬운 비밀번호입니다.";
 
             if (DigitSum(pw) % 7 != 0)

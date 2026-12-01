@@ -22,7 +22,7 @@ namespace OnlyPuzzle
         [SerializeField] int mouseSensitivityAtStart = 1;
 
         [Header("\"이미 있는 아이디입니다\"가 뜨는 서로 다른 아이디의 수 (같은 아이디는 횟수에 안 센다)")]
-        [SerializeField] int idTakenIds = 6;
+        [SerializeField] int idTakenIdCount = 5;
 
         [Header("\"이미 사용 중인 닉네임입니다\"가 뜨는 횟수 (규칙을 다 통과한 뒤부터 센다)")]
         [SerializeField] int nickTakenTimes = 3;
@@ -74,7 +74,6 @@ namespace OnlyPuzzle
             "이미 있는 아이디입니다.",
             "그것도 이미 있는 아이디입니다.",
             "이 아이디도 누군가 쓰고 있습니다.",
-            "아이디가 너무 평범해서 이미 있습니다.",
             "이미 있는 아이디입니다.\n정말로 있습니다.",
             "이미 있는 아이디입니다.\n(1,204,332번째 사용자가 쓰고 있습니다)",
         };
@@ -679,7 +678,7 @@ namespace OnlyPuzzle
                 }
 
                 // 서로 다른 아이디가 idTakenIds 개가 될 때까지 무조건 "이미 있는 아이디"
-                if (idTryCounts.Count < idTakenIds)
+                if (idTryCounts.Count < idTakenIdCount)
                 {
                     int msgIndex = Mathf.Min(idTryCounts.Count, IdTakenMessages.Length - 1);
                     idTryCounts[id] = 1;
