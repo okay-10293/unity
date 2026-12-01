@@ -113,7 +113,19 @@ namespace OnlyPuzzle
             ("[필수] 이용 중 발생하는 짜증에 동의합니다.", true),
             ("[선택] 개발자의 안부 인사 수신에 동의합니다.", false),
             ("[선택] 이벤트 및 혜택 알림 수신에 동의합니다.", false),
+            ("[필수] 개인정보 국외 이전에 동의합니다.", true),
+            ("[선택] 제3자 광고 파트너와의 정보 공유에 동의합니다.", false),
+            ("[필수] 고유식별정보 처리에 동의합니다.", true),
+            ("[선택] 설문조사 참여 요청 수신에 동의합니다.", false),
+            ("[필수] 서비스 이용 기록 수집에 동의합니다.", true),
+            ("[선택] 뉴스레터 수신에 동의합니다.", false),
+            ("[필수] 마우스 이동 경로 수집에 동의합니다.", true),
+            ("[선택] 생일 축하 메시지 수신에 동의합니다.", false),
+            ("[선택] 추첨 이벤트 당첨 시 정보 공개에 동의합니다.", false),
+            ("[필수] 약관 변경 시 별도 통지 없이 적용됨에 동의합니다.", true),
+            ("[선택] 개발자의 근황 공유 수신에 동의합니다.", false),
             ("[필수] 위 모든 내용을 읽었음을 확인합니다.", true),
+            ("[필수] 동의한 내용을 철회할 수 없음에 동의합니다.", true),
         };
 
         // 색상 (일부러 평범하고 깔끔하게)
@@ -142,7 +154,7 @@ namespace OnlyPuzzle
         // 개인정보 동의 화면 요소
         bool[] consentChecked;
         Image[] consentMarks;
-        Image consentAllMark;
+        ScrollRect consentScroll;
 
         // 로그인 / 캡차 화면 요소
         int loginFakeFails;
@@ -450,13 +462,8 @@ namespace OnlyPuzzle
             consentChecked = new bool[ConsentItems.Length];
             consentMarks = new Image[ConsentItems.Length];
 
-            // 전체 동의 (선택 항목까지 한꺼번에 체크된다)
-            var allRow = UIKit.NewRect("AllRow", screenLayer);
-            UIKit.PlaceTopLeft(allRow, 360, 140, 1200, 90);
-            consentAllMark = BuildCheckRow(allRow, "<b>전체 동의 (선택 항목 포함)</b>", ToggleAllConsent);
-
             // 목록 (스크롤해야 끝까지 보인다)
-            var content = BuildScrollArea(360, 250, 1200, 560, consentScrollSensitivity);
+            var content = BuildScrollArea(360, 160, 1200, 660, consentScrollSensitivity);
             for (int i = 0; i < ConsentItems.Length; i++)
             {
                 int index = i;
@@ -522,7 +529,7 @@ namespace OnlyPuzzle
 
             var layout = content.gameObject.AddComponent<VerticalLayoutGroup>();
             layout.padding = new RectOffset(20, 20, 15, 15);
-            layout.spacing = 10;
+            layout.spacing = 24;     // 조항과 조항 사이 틈
             layout.childControlWidth = true;
             layout.childControlHeight = true;
             layout.childForceExpandWidth = true;
@@ -560,6 +567,7 @@ namespace OnlyPuzzle
             scroll.scrollSensitivity = sensitivity;
             scroll.verticalScrollbar = scrollbar;
             scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.Permanent;
+            consentScroll = scroll;
 
             return content;
         }
@@ -568,27 +576,19 @@ namespace OnlyPuzzle
         {
             consentChecked[index] = !consentChecked[index];
             RefreshConsent();
-        }
 
-        void ToggleAllConsent()
-        {
-            bool turnOn = !AllConsentChecked();
-            for (int i = 0; i < consentChecked.Length; i++) consentChecked[i] = turnOn;
-            RefreshConsent();
-        }
-
-        bool AllConsentChecked()
-        {
-            for (int i = 0; i < consentChecked.Length; i++)
-                if (!consentChecked[i]) return false;
-            return true;
+            // 하나 고를 때마다 목록이 맨 위로 올라간다 (다음 필수 항목을 찾으려면 다시 내려야 한다)
+            if (consentScroll != null)
+            {
+                consentScroll.StopMovement();
+                consentScroll.verticalNormalizedPosition = 1f;
+            }
         }
 
         void RefreshConsent()
         {
             for (int i = 0; i < consentMarks.Length; i++)
                 consentMarks[i].gameObject.SetActive(consentChecked[i]);
-            consentAllMark.gameObject.SetActive(AllConsentChecked());
         }
 
         void OnConsentContinue()
