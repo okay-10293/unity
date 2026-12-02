@@ -128,7 +128,9 @@ namespace OnlyPuzzle
             ("[필수] 동의한 내용을 철회할 수 없음에 동의합니다.", true),
         };
 
-        // 게임 내 서비스 제공 동의: 하나를 누르면 위아래 항목도 같이 뒤집힌다 (불 끄기 퍼즐)
+        // 게임 내 서비스 제공 동의: 하나를 누르면 위아래 항목도 같이 뒤집힌다 (불 끄기 퍼즐).
+        // 전부 체크 해제된 상태에서 시작하고, 필수 12개를 모두 체크하면 된다.
+        // (이 필수/선택 배치는 풀 수 있고, 가장 적게 눌러도 6번이 필요하다 - 풀이는 256가지)
         static readonly (string text, bool required)[] ServiceItems =
         {
             ("[필수] 게임 내 퍼즐 제공 서비스 이용에 동의합니다.", true),
@@ -667,9 +669,9 @@ namespace OnlyPuzzle
             var title = UIKit.Label(screenLayer, "게임 내 서비스 제공 동의", 60, Ink);
             UIKit.PlaceTopLeft(title.rectTransform, 360, 30, 1200, 100);
 
+            // 처음에는 전부 동의가 안 되어 있다 (new bool[] 은 전부 false)
             serviceChecked = new bool[ServiceItems.Length];
             serviceMarks = new Image[ServiceItems.Length];
-            ScrambleService();
 
             // 개인정보 동의와 같은 목록 틀 (스크롤바 없음)
             var content = BuildScrollArea(360, 160, 1200, 660, consentScrollSensitivity);
@@ -686,24 +688,6 @@ namespace OnlyPuzzle
 
             var ok = UIKit.MakeButton(screenLayer, "동의하고 계속", 48, Accent, Color.white, OnServiceContinue);
             UIKit.PlaceTopLeft((RectTransform)ok.transform, 700, 850, 520, 120);
-        }
-
-        /// <summary>
-        /// 필수 항목이 전부 체크된 "정답" 상태에서 시작해 무작위로 눌러 섞는다.
-        /// (눌러서 섞었으니 거꾸로 눌러서 되돌릴 수 있다 = 반드시 풀 수 있다)
-        /// </summary>
-        void ScrambleService()
-        {
-            do
-            {
-                for (int i = 0; i < serviceChecked.Length; i++)
-                    serviceChecked[i] = ServiceItems[i].required || Random.value < 0.5f;
-
-                int presses = Random.Range(10, 14);
-                for (int k = 0; k < presses; k++)
-                    FlipAround(Random.Range(0, serviceChecked.Length));
-            }
-            while (MissingRequiredCount() < 5);    // 너무 쉽게 섞이면 다시 섞는다
         }
 
         /// <summary>i번째와 바로 위, 바로 아래 항목의 체크를 뒤집는다.</summary>
