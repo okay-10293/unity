@@ -128,6 +128,31 @@ namespace OnlyPuzzle
             ("[필수] 동의한 내용을 철회할 수 없음에 동의합니다.", true),
         };
 
+        // 게임 내 서비스 제공 동의: 하나를 누르면 위아래 항목도 같이 뒤집힌다 (불 끄기 퍼즐)
+        static readonly (string text, bool required)[] ServiceItems =
+        {
+            ("[필수] 게임 내 퍼즐 제공 서비스 이용에 동의합니다.", true),
+            ("[선택] 게임 내 배경음악 재생에 동의합니다.", false),
+            ("[필수] 서비스 제공을 위한 접속 기록 수집에 동의합니다.", true),
+            ("[필수] 서비스 중단 및 변경에 동의합니다.", true),
+            ("[선택] 서비스 개선을 위한 통계 활용에 동의합니다.", false),
+            ("[필수] 서비스 이용 중 광고 노출에 동의합니다.", true),
+            ("[선택] 서비스 이용 후기 요청 수신에 동의합니다.", false),
+            ("[필수] 점검 시간에 이용이 제한됨에 동의합니다.", true),
+            ("[필수] 서비스 제공 범위가 수시로 바뀜에 동의합니다.", true),
+            ("[선택] 서비스 이용 시간 기록 공개에 동의합니다.", false),
+            ("[필수] 서비스 이용 중 연결이 끊길 수 있음에 동의합니다.", true),
+            ("[선택] 신규 서비스 안내 수신에 동의합니다.", false),
+            ("[필수] 로딩 지연에 동의합니다.", true),
+            ("[필수] 데이터 사용량 발생에 동의합니다.", true),
+            ("[선택] 개발자의 응원 메시지 수신에 동의합니다.", false),
+            ("[필수] 서비스 품질에 대한 기대를 낮추는 데 동의합니다.", true),
+            ("[선택] 베타 기능 사용에 동의합니다.", false),
+            ("[필수] 서비스 종료 시 데이터가 사라짐에 동의합니다.", true),
+            ("[선택] 서비스 이용 중 화면 녹화에 동의합니다.", false),
+            ("[필수] 위 서비스 제공 조건을 모두 확인했음에 동의합니다.", true),
+        };
+
         // 색상 (일부러 평범하고 깔끔하게)
         static readonly Color Bg = new Color(0.96f, 0.97f, 1f);
         static readonly Color Ink = new Color(0.15f, 0.17f, 0.25f);
@@ -150,6 +175,10 @@ namespace OnlyPuzzle
         // 아이디 중복, 비밀번호/닉네임 중복, 로그인 실패 같은 "일부러 틀리게 하기"가 사라진다.
         int disconnectCount;
         bool MercyMode => disconnectCount > 0;
+
+        // 서비스 제공 동의 화면 요소
+        bool[] serviceChecked;
+        Image[] serviceMarks;
 
         // 개인정보 동의 화면 요소
         bool[] consentChecked;
@@ -617,6 +646,102 @@ namespace OnlyPuzzle
                     });
                     return;
                 }
+            }
+
+            ShowServiceConsent();
+        }
+
+        // ---------------------------------------------------------------- 게임 내 서비스 제공 동의 (퍼즐)
+
+        void ShowServiceConsent()
+        {
+            CloseModal();
+            UIKit.Clear(screenLayer);
+            noticeButton = null;
+            noticeLabel = null;
+            termsScroll = null;
+
+            var bg = UIKit.Panel(screenLayer, "Background", Bg);
+            UIKit.Stretch(bg.rectTransform);
+
+            var title = UIKit.Label(screenLayer, "게임 내 서비스 제공 동의", 60, Ink);
+            UIKit.PlaceTopLeft(title.rectTransform, 360, 30, 1200, 100);
+
+            serviceChecked = new bool[ServiceItems.Length];
+            serviceMarks = new Image[ServiceItems.Length];
+            ScrambleService();
+
+            // 개인정보 동의와 같은 목록 틀 (스크롤바 없음)
+            var content = BuildScrollArea(360, 160, 1200, 660, consentScrollSensitivity);
+            for (int i = 0; i < ServiceItems.Length; i++)
+            {
+                int index = i;
+                var row = UIKit.NewRect("Row", content);
+                var layoutElement = row.gameObject.AddComponent<LayoutElement>();
+                layoutElement.preferredHeight = 90;
+                serviceMarks[i] = BuildCheckRow(row, ServiceItems[i].text, () => ToggleService(index));
+            }
+
+            RefreshService();
+
+            var ok = UIKit.MakeButton(screenLayer, "동의하고 계속", 48, Accent, Color.white, OnServiceContinue);
+            UIKit.PlaceTopLeft((RectTransform)ok.transform, 700, 850, 520, 120);
+        }
+
+        /// <summary>
+        /// 필수 항목이 전부 체크된 "정답" 상태에서 시작해 무작위로 눌러 섞는다.
+        /// (눌러서 섞었으니 거꾸로 눌러서 되돌릴 수 있다 = 반드시 풀 수 있다)
+        /// </summary>
+        void ScrambleService()
+        {
+            do
+            {
+                for (int i = 0; i < serviceChecked.Length; i++)
+                    serviceChecked[i] = ServiceItems[i].required || Random.value < 0.5f;
+
+                int presses = Random.Range(10, 14);
+                for (int k = 0; k < presses; k++)
+                    FlipAround(Random.Range(0, serviceChecked.Length));
+            }
+            while (MissingRequiredCount() < 5);    // 너무 쉽게 섞이면 다시 섞는다
+        }
+
+        /// <summary>i번째와 바로 위, 바로 아래 항목의 체크를 뒤집는다.</summary>
+        void FlipAround(int i)
+        {
+            for (int j = i - 1; j <= i + 1; j++)
+            {
+                if (j >= 0 && j < serviceChecked.Length)
+                    serviceChecked[j] = !serviceChecked[j];
+            }
+        }
+
+        int MissingRequiredCount()
+        {
+            int count = 0;
+            for (int i = 0; i < ServiceItems.Length; i++)
+                if (ServiceItems[i].required && !serviceChecked[i]) count++;
+            return count;
+        }
+
+        void ToggleService(int index)
+        {
+            FlipAround(index);
+            RefreshService();
+        }
+
+        void RefreshService()
+        {
+            for (int i = 0; i < serviceMarks.Length; i++)
+                serviceMarks[i].gameObject.SetActive(serviceChecked[i]);
+        }
+
+        void OnServiceContinue()
+        {
+            if (MissingRequiredCount() > 0)
+            {
+                ShowNotice("필수 항목에 모두 동의해주세요.");
+                return;
             }
 
             ShowLogin();
