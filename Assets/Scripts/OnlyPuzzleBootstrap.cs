@@ -130,7 +130,8 @@ namespace OnlyPuzzle
 
         // 게임 내 서비스 제공 동의: 하나를 누르면 위아래 항목도 같이 뒤집힌다 (불 끄기 퍼즐).
         // 전부 체크 해제된 상태에서 시작하고, 필수 12개를 모두 체크하면 된다.
-        // (이 필수/선택 배치는 풀 수 있고, 가장 적게 눌러도 6번이 필요하다 - 풀이는 256가지)
+        // 위아래 연동 말고도 멀리 떨어진 항목끼리의 "숨은 연결"이 있어서 한 칸씩 띄워 누르는 식의 요령이 안 통한다.
+        // (이 배치는 풀 수 있고, 가장 적게 눌러도 7번이 필요하다 - 풀이는 256가지)
         static readonly (string text, bool required)[] ServiceItems =
         {
             ("[필수] 게임 내 퍼즐 제공 서비스 이용에 동의합니다.", true),
@@ -153,6 +154,13 @@ namespace OnlyPuzzle
             ("[필수] 서비스 종료 시 데이터가 사라짐에 동의합니다.", true),
             ("[선택] 서비스 이용 중 화면 녹화에 동의합니다.", false),
             ("[필수] 위 서비스 제공 조건을 모두 확인했음에 동의합니다.", true),
+        };
+
+        // 숨은 연결: source 항목을 누르면 target 항목도 함께 뒤집힌다 (번호는 0부터, 항목 번호 - 1)
+        static readonly (int source, int target)[] ServiceLinks =
+        {
+            (9, 1), (19, 0), (6, 10), (0, 13), (18, 12),
+            (9, 17), (9, 4), (5, 12), (11, 3), (1, 8),
         };
 
         // 색상 (일부러 평범하고 깔끔하게)
@@ -690,13 +698,19 @@ namespace OnlyPuzzle
             UIKit.PlaceTopLeft((RectTransform)ok.transform, 700, 850, 520, 120);
         }
 
-        /// <summary>i번째와 바로 위, 바로 아래 항목의 체크를 뒤집는다.</summary>
+        /// <summary>i번째와 바로 위, 바로 아래 항목, 그리고 숨은 연결로 이어진 항목의 체크를 뒤집는다.</summary>
         void FlipAround(int i)
         {
             for (int j = i - 1; j <= i + 1; j++)
             {
                 if (j >= 0 && j < serviceChecked.Length)
                     serviceChecked[j] = !serviceChecked[j];
+            }
+
+            foreach (var link in ServiceLinks)
+            {
+                if (link.source == i)
+                    serviceChecked[link.target] = !serviceChecked[link.target];
             }
         }
 
