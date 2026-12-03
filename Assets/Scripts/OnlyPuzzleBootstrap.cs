@@ -691,11 +691,9 @@ namespace OnlyPuzzle
             var title = UIKit.Label(screenLayer, "게임 내 서비스 제공 동의", 60, Ink);
             UIKit.PlaceTopLeft(title.rectTransform, 360, 30, 1200, 100);
 
-            // 몇 개는 미리 체크된 채로 시작한다
             serviceChecked = new bool[ServiceItems.Length];
             serviceMarks = new Image[ServiceItems.Length];
-            foreach (int checkedIndex in ServiceStartChecked)
-                serviceChecked[checkedIndex] = true;
+            ResetServiceState();      // 몇 개는 미리 체크된 채로 시작한다
 
             // 개인정보 동의와 같은 목록 틀 (스크롤바 없음)
             var content = BuildScrollArea(360, 160, 1200, 660, consentScrollSensitivity);
@@ -712,6 +710,23 @@ namespace OnlyPuzzle
 
             var ok = UIKit.MakeButton(screenLayer, "동의하고 계속", 48, Accent, Color.white, OnServiceContinue);
             UIKit.PlaceTopLeft((RectTransform)ok.transform, 700, 850, 520, 120);
+
+            // 처음 상태로 되돌리는 초기화 버튼
+            var reset = UIKit.MakeButton(screenLayer, "초기화", 44, new Color(0.6f, 0.62f, 0.7f), Color.white, OnServiceReset);
+            UIKit.PlaceTopLeft((RectTransform)reset.transform, 1260, 850, 300, 120);
+        }
+
+        /// <summary>모든 체크를 지우고, 처음에 미리 체크되어 있던 항목만 다시 체크한다.</summary>
+        void ResetServiceState()
+        {
+            for (int i = 0; i < serviceChecked.Length; i++) serviceChecked[i] = false;
+            foreach (int checkedIndex in ServiceStartChecked) serviceChecked[checkedIndex] = true;
+        }
+
+        void OnServiceReset()
+        {
+            ResetServiceState();
+            RefreshService();
         }
 
         /// <summary>i번째와 바로 위, 바로 아래 항목, 그리고 숨은 연결로 이어진 항목의 체크를 뒤집는다.</summary>
