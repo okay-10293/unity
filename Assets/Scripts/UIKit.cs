@@ -132,6 +132,42 @@ namespace OnlyPuzzle
             return input;
         }
 
+        static Sprite _triangleUp, _triangleDown;
+
+        /// <summary>이미지 파일 없이 코드로 그린 흰색 삼각형 (위 화살표 / 아래 화살표).</summary>
+        public static Sprite TriangleSprite(bool pointUp)
+        {
+            if (pointUp && _triangleUp != null) return _triangleUp;
+            if (!pointUp && _triangleDown != null) return _triangleDown;
+
+            const int size = 64;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+
+            var pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                // 텍스처는 아래가 y=0. v: 0(아래) ~ 1(위)
+                float v = (y + 0.5f) / size;
+                float halfWidth = (pointUp ? (1f - v) : v) * size * 0.5f;
+
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = Mathf.Abs(x + 0.5f - size * 0.5f);
+                    pixels[y * size + x] = dx <= halfWidth
+                        ? new Color32(255, 255, 255, 255)
+                        : new Color32(255, 255, 255, 0);
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply();
+
+            var sprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+            if (pointUp) _triangleUp = sprite; else _triangleDown = sprite;
+            return sprite;
+        }
+
         public static void Clear(Transform parent)
         {
             for (int i = parent.childCount - 1; i >= 0; i--)

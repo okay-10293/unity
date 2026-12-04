@@ -1245,19 +1245,31 @@ namespace OnlyPuzzle
             UIKit.PlaceTopLeft((RectTransform)number.transform, 780, 340, 360, 140);
             serverNumberText = number.GetComponentInChildren<Text>();
 
-            // 위 / 아래 버튼
-            var up = UIKit.MakeButton(screenLayer, "위", 44, Accent, Color.white, OnServerUp);
+            // 위 / 아래 화살표 버튼
+            var up = UIKit.MakeButton(screenLayer, "", 44, Accent, Color.white, OnServerUp);
             UIKit.PlaceTopLeft((RectTransform)up.transform, 1200, 330, 260, 70);
             serverUpImage = (Image)up.targetGraphic;
+            AddArrow(up.transform, true);
 
-            var down = UIKit.MakeButton(screenLayer, "아래", 44, Accent, Color.white, OnServerDown);
+            var down = UIKit.MakeButton(screenLayer, "", 44, Accent, Color.white, OnServerDown);
             UIKit.PlaceTopLeft((RectTransform)down.transform, 1200, 420, 260, 70);
             serverDownImage = (Image)down.targetGraphic;
+            AddArrow(down.transform, false);
 
             var select = UIKit.MakeButton(screenLayer, "이 서버 선택", 52, Accent, Color.white, OnServerSelect);
             UIKit.PlaceTopLeft((RectTransform)select.transform, 700, 700, 520, 130);
 
             RefreshServer();
+        }
+
+        /// <summary>버튼 가운데에 흰색 삼각형 화살표를 올린다.</summary>
+        static void AddArrow(Transform button, bool pointUp)
+        {
+            var arrow = UIKit.Panel(button, "Arrow", Color.white);
+            arrow.sprite = UIKit.TriangleSprite(pointUp);
+            arrow.raycastTarget = false;     // 클릭은 버튼이 받는다
+            UIKit.Place(arrow.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                        Vector2.zero, new Vector2(64, 44));
         }
 
         void RefreshServer()
