@@ -711,9 +711,9 @@ namespace OnlyPuzzle
             var ok = UIKit.MakeButton(screenLayer, "동의하고 계속", 48, Accent, Color.white, OnServiceContinue);
             UIKit.PlaceTopLeft((RectTransform)ok.transform, 700, 850, 520, 120);
 
-            // 처음 상태로 되돌리는 초기화 버튼
-            var reset = UIKit.MakeButton(screenLayer, "초기화", 44, new Color(0.6f, 0.62f, 0.7f), Color.white, OnServiceReset);
-            UIKit.PlaceTopLeft((RectTransform)reset.transform, 1260, 850, 300, 120);
+            // 처음 상태로 되돌리는 초기화 버튼: 제목 오른쪽 아래, 체크박스 목록 바로 위에 작게
+            var reset = UIKit.MakeButton(screenLayer, "초기화", 30, new Color(0.6f, 0.62f, 0.7f), Color.white, OnServiceReset);
+            UIKit.PlaceTopLeft((RectTransform)reset.transform, 1400, 98, 160, 54);
         }
 
         /// <summary>모든 체크를 지우고, 처음에 미리 체크되어 있던 항목만 다시 체크한다.</summary>
