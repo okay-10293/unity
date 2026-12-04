@@ -184,6 +184,7 @@ namespace OnlyPuzzle
         static readonly Color Accent = new Color(0.25f, 0.45f, 0.85f);
         static readonly Color Dim = new Color(0f, 0f, 0f, 0.6f);
         static readonly Color BarBg = new Color(0.85f, 0.87f, 0.93f);
+        static readonly Color Good = new Color(0.2f, 0.7f, 0.35f);       // 서버 힌트 (초록)
 
         RectTransform screenLayer;
         RectTransform modalLayer;
@@ -199,6 +200,13 @@ namespace OnlyPuzzle
         // 아이디 중복, 비밀번호/닉네임 중복, 로그인 실패 같은 "일부러 틀리게 하기"가 사라진다.
         int disconnectCount;
         bool MercyMode => disconnectCount > 0;
+
+        // 서버 선택 화면 요소
+        int serverAnswer;          // 정답 서버 (한 번 정하면 다시 돌아와도 같다)
+        int serverCurrent;
+        Text serverNumberText;
+        Image serverUpImage;
+        Image serverDownImage;
 
         // 서비스 제공 동의 화면 요소
         bool[] serviceChecked;
@@ -1138,7 +1146,7 @@ namespace OnlyPuzzle
                 // 진짜로 계속 틀리면 사람으로 인정하고 통과시켜 준다
                 if (captchaWrongCount >= captchaWrongToPass)
                 {
-                    ShowNotice("이렇게 틀리는 걸 보니\n사람임이 틀림없군요.\n로그인이 완료되었습니다.", ShowLoading);
+                    ShowNotice("이렇게 틀리는 걸 보니\n사람임이 틀림없군요.\n로그인이 완료되었습니다.", ShowServerSelect);
                     return;
                 }
 
@@ -1154,7 +1162,7 @@ namespace OnlyPuzzle
                 return;
             }
 
-            ShowNotice("인증되었습니다.\n로그인이 완료되었습니다.", ShowLoading);
+            ShowNotice("인증되었습니다.\n로그인이 완료되었습니다.", ShowServerSelect);
         }
 
         static void AddOutline(GameObject go)
@@ -1205,6 +1213,91 @@ namespace OnlyPuzzle
                             new Vector2(Random.Range(-width / 2f, width / 2f), Random.Range(-height / 2f, height / 2f)),
                             new Vector2(size, size));
             }
+        }
+
+        // ---------------------------------------------------------------- 서버 선택
+
+        /// <summary>
+        /// 서버는 1~1000번. 정답은 딱 하나이고 나머지는 전부 "혼잡합니다".
+        /// 위/아래 버튼으로 한 칸씩 움직이거나, 숫자를 눌러 아무 서버로 건너뛴다.
+        /// 정답이 더 높으면 위 버튼, 더 낮으면 아래 버튼이 초록색이고, 맞으면 둘 다 초록색이다.
+        /// </summary>
+        void ShowServerSelect()
+        {
+            CloseModal();
+            UIKit.Clear(screenLayer);
+
+            if (serverAnswer == 0) serverAnswer = Random.Range(1, 1001);
+            do { serverCurrent = Random.Range(1, 1001); } while (serverCurrent == serverAnswer);
+
+            var bg = UIKit.Panel(screenLayer, "Background", Bg);
+            UIKit.Stretch(bg.rectTransform);
+
+            var title = UIKit.Label(screenLayer, "서버를 선택하세요", 64, Ink);
+            UIKit.PlaceTopLeft(title.rectTransform, 360, 120, 1200, 100);
+
+            var label = UIKit.Label(screenLayer, "서버", 100, Ink);
+            UIKit.PlaceTopLeft(label.rectTransform, 400, 340, 360, 140);
+
+            // 숫자 부분 (누르면 아무 서버로 건너뛴다)
+            var number = UIKit.MakeButton(screenLayer, "0", 100, Color.white, Accent, OnServerNumberClicked);
+            AddOutline(number.gameObject);
+            UIKit.PlaceTopLeft((RectTransform)number.transform, 780, 340, 360, 140);
+            serverNumberText = number.GetComponentInChildren<Text>();
+
+            // 위 / 아래 버튼
+            var up = UIKit.MakeButton(screenLayer, "위", 44, Accent, Color.white, OnServerUp);
+            UIKit.PlaceTopLeft((RectTransform)up.transform, 1200, 330, 260, 70);
+            serverUpImage = (Image)up.targetGraphic;
+
+            var down = UIKit.MakeButton(screenLayer, "아래", 44, Accent, Color.white, OnServerDown);
+            UIKit.PlaceTopLeft((RectTransform)down.transform, 1200, 420, 260, 70);
+            serverDownImage = (Image)down.targetGraphic;
+
+            var select = UIKit.MakeButton(screenLayer, "이 서버 선택", 52, Accent, Color.white, OnServerSelect);
+            UIKit.PlaceTopLeft((RectTransform)select.transform, 700, 700, 520, 130);
+
+            RefreshServer();
+        }
+
+        void RefreshServer()
+        {
+            serverNumberText.text = serverCurrent.ToString();
+
+            // 힌트: 정답이 더 높으면 위, 더 낮으면 아래, 맞으면 둘 다 초록색
+            serverUpImage.color = serverAnswer >= serverCurrent ? Good : Accent;
+            serverDownImage.color = serverAnswer <= serverCurrent ? Good : Accent;
+        }
+
+        void OnServerUp()
+        {
+            serverCurrent = Mathf.Min(1000, serverCurrent + 1);
+            RefreshServer();
+        }
+
+        void OnServerDown()
+        {
+            serverCurrent = Mathf.Max(1, serverCurrent - 1);
+            RefreshServer();
+        }
+
+        void OnServerNumberClicked()
+        {
+            int next;
+            do { next = Random.Range(1, 1001); } while (next == serverCurrent);
+            serverCurrent = next;
+            RefreshServer();
+        }
+
+        void OnServerSelect()
+        {
+            if (serverCurrent != serverAnswer)
+            {
+                ShowNotice("서버가 혼잡합니다.\n다른 서버를 이용해주세요.");
+                return;
+            }
+
+            ShowNotice("서버 " + serverCurrent + "에 접속합니다.", ShowLoading);
         }
 
         // ---------------------------------------------------------------- 로딩
