@@ -1245,16 +1245,16 @@ namespace OnlyPuzzle
             UIKit.PlaceTopLeft((RectTransform)number.transform, 780, 340, 360, 140);
             serverNumberText = number.GetComponentInChildren<Text>();
 
-            // 위 / 아래 화살표 버튼
-            var up = UIKit.MakeButton(screenLayer, "", 44, Accent, Color.white, OnServerUp);
+            // 위 / 아래 화살표 버튼: 버튼 바탕은 흰색, 화살표 속 색깔로 힌트를 준다
+            var up = UIKit.MakeButton(screenLayer, "", 44, Color.white, Color.white, OnServerUp);
+            AddOutline(up.gameObject);
             UIKit.PlaceTopLeft((RectTransform)up.transform, 1200, 330, 260, 70);
-            serverUpImage = (Image)up.targetGraphic;
-            AddArrow(up.transform, true);
+            serverUpImage = AddArrow(up.transform, true);
 
-            var down = UIKit.MakeButton(screenLayer, "", 44, Accent, Color.white, OnServerDown);
+            var down = UIKit.MakeButton(screenLayer, "", 44, Color.white, Color.white, OnServerDown);
+            AddOutline(down.gameObject);
             UIKit.PlaceTopLeft((RectTransform)down.transform, 1200, 420, 260, 70);
-            serverDownImage = (Image)down.targetGraphic;
-            AddArrow(down.transform, false);
+            serverDownImage = AddArrow(down.transform, false);
 
             var select = UIKit.MakeButton(screenLayer, "이 서버 선택", 52, Accent, Color.white, OnServerSelect);
             UIKit.PlaceTopLeft((RectTransform)select.transform, 700, 700, 520, 130);
@@ -1262,21 +1262,23 @@ namespace OnlyPuzzle
             RefreshServer();
         }
 
-        /// <summary>버튼 가운데에 흰색 삼각형 화살표를 올린다.</summary>
-        static void AddArrow(Transform button, bool pointUp)
+        /// <summary>버튼 가운데에 삼각형 화살표를 올리고, 그 Image를 돌려준다. (색깔은 나중에 바꾼다)</summary>
+        static Image AddArrow(Transform button, bool pointUp)
         {
-            var arrow = UIKit.Panel(button, "Arrow", Color.white);
+            var arrow = UIKit.Panel(button, "Arrow", Accent);
             arrow.sprite = UIKit.TriangleSprite(pointUp);
             arrow.raycastTarget = false;     // 클릭은 버튼이 받는다
             UIKit.Place(arrow.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                         Vector2.zero, new Vector2(64, 44));
+            return arrow;
         }
 
         void RefreshServer()
         {
             serverNumberText.text = serverCurrent.ToString();
 
-            // 힌트: 정답이 더 높으면 위, 더 낮으면 아래, 맞으면 둘 다 초록색
+            // 힌트: 정답이 더 높으면 위, 더 낮으면 아래, 맞으면 둘 다 화살표 속이 초록색
+            // (아니면 평범한 파란색 화살표)
             serverUpImage.color = serverAnswer >= serverCurrent ? Good : Accent;
             serverDownImage.color = serverAnswer <= serverCurrent ? Good : Accent;
         }
