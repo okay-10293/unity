@@ -42,6 +42,14 @@ namespace OnlyPuzzle
         [Header("개인정보 동의 목록 스크롤 속도 (작을수록 답답하다)")]
         [SerializeField] float consentScrollSensitivity = 20f;
 
+        [Header("광고 길이(초). 1번 광고를 끝까지 보면 바로 2번 광고가 나온다")]
+        [SerializeField] float adOneSeconds = 60f;
+        [SerializeField] float adTwoSeconds = 45f;
+
+        [Header("1번 광고: 이 시간(초)이 지나면 '광고 다시보기'로 바뀐다 / 2번 광고: 이 시간(초) 뒤에 '광고 건너뛰기'가 나온다")]
+        [SerializeField] float adOneReplayAt = 30f;
+        [SerializeField] float adTwoSkipAt = 20f;
+
         [Header("약관 스크롤 속도 (작을수록 답답하다)")]
         [SerializeField] float termsScrollSensitivity = 4f;
 
@@ -201,6 +209,29 @@ namespace OnlyPuzzle
         int disconnectCount;
         bool MercyMode => disconnectCount > 0;
 
+        // 광고 화면 요소
+        enum AdSkipState { Countdown, Skip, Replay }
+
+        class AdLayout
+        {
+            public RectTransform Root;
+            public Image Bg;
+            public float Hue;
+            public readonly List<RectTransform> Pulses = new List<RectTransform>();   // 커졌다 작아지는 글씨
+            public readonly List<Text> Blinks = new List<Text>();                      // 깜빡이는 글씨
+            public RectTransform Marquee;                                              // 흘러가는 글씨
+            public float MarqueeY;
+            public float MarqueeWidth;
+        }
+
+        bool adActive;
+        int adIndex;                 // 0: 1분짜리, 1: 45초짜리
+        float adElapsed;             // 지금 광고를 본 시간(초)
+        bool adSkipHovered;          // 마우스가 건너뛰기 버튼 주변에 있는지
+        AdLayout[] adLayouts;
+        RectTransform adProgressFill;
+        Text adSkipText;
+
         // 서버 선택 화면 요소
         int serverAnswer;          // 정답 서버 (한 번 정하면 다시 돌아와도 같다)
         int serverCurrent;
@@ -282,6 +313,8 @@ namespace OnlyPuzzle
 
         void Update()
         {
+            if (adActive) UpdateAd();
+
             // 맨 아래까지 내리면 "동의합니다"가 사라지고 "약관 7.5조를 따라주세요"로 바뀐다
             if (noticeButton != null && termsScroll != null && noticeLabel != null)
             {
@@ -1314,6 +1347,231 @@ namespace OnlyPuzzle
             ShowNotice("서버 " + serverCurrent + "에 접속합니다.", ShowLoading);
         }
 
+        // ---------------------------------------------------------------- 광고
+
+        /// <summary>
+        /// 광고 2개를 연달아 보여 준다. 건너뛸 수 있는 것처럼 보이지만 끝까지 봐야 한다.
+        ///  1번(60초): 오른쪽 아래 "30초 남음" → 0이 되면 "광고 다시보기"(누르면 1번 처음부터). 끝까지 보면 바로 2번.
+        ///  2번(45초): "20초 남음" → 0이 되면 "광고 건너뛰기"처럼 보이지만, 마우스가 그 주변에 가는 순간
+        ///             "광고 다시보기"로 바뀐다. 누르면 1번 광고 맨 앞으로. 그래서 1분 45초를 다 봐야 한다.
+        /// </summary>
+        void ShowAds()
+        {
+            CloseModal();
+            UIKit.Clear(screenLayer);
+            noticeButton = null;
+            noticeLabel = null;
+            termsScroll = null;
+
+            adLayouts = new[] { BuildProAd(), BuildPuzzleAd() };
+
+            // 왼쪽 위 "광고" 표시
+            var tagBg = UIKit.Panel(screenLayer, "AdTag", new Color(0f, 0f, 0f, 0.6f));
+            tagBg.raycastTarget = false;
+            UIKit.PlaceTopLeft(tagBg.rectTransform, 40, 40, 120, 60);
+            var tag = UIKit.Label(tagBg.transform, "광고", 34, Color.white);
+            UIKit.Stretch(tag.rectTransform);
+
+            // 맨 아래 진행 바
+            var barBg = UIKit.Panel(screenLayer, "AdProgress", new Color(1f, 1f, 1f, 0.25f));
+            barBg.raycastTarget = false;
+            UIKit.PlaceTopLeft(barBg.rectTransform, 0, 1068, 1920, 12);
+            var barFill = UIKit.Panel(barBg.transform, "Fill", new Color(1f, 0.85f, 0.1f));
+            barFill.raycastTarget = false;
+            adProgressFill = barFill.rectTransform;
+            adProgressFill.anchorMin = Vector2.zero;
+            adProgressFill.anchorMax = new Vector2(0f, 1f);
+            adProgressFill.offsetMin = Vector2.zero;
+            adProgressFill.offsetMax = Vector2.zero;
+
+            // 오른쪽 아래 건너뛰기 버튼. 버튼의 부모(투명한 영역)가 "주변"이다.
+            // 버튼이 영역의 자식이라서, 영역에 들어간 채 버튼 위로 가도 "벗어남"으로 치지 않는다.
+            var zone = UIKit.Panel(screenLayer, "AdSkipZone", new Color(0f, 0f, 0f, 0f));
+            zone.raycastTarget = true;
+            UIKit.PlaceTopLeft(zone.rectTransform, 1280, 780, 640, 300);
+
+            var trigger = zone.gameObject.AddComponent<EventTrigger>();
+            AddTrigger(trigger, EventTriggerType.PointerEnter, () => adSkipHovered = true);
+            AddTrigger(trigger, EventTriggerType.PointerExit, () => adSkipHovered = false);
+
+            var skipButton = UIKit.MakeButton(zone.transform, "", 40, new Color(0.08f, 0.08f, 0.1f, 0.8f), Color.white, OnAdSkipClicked);
+            UIKit.Place((RectTransform)skipButton.transform, new Vector2(1f, 0f), new Vector2(1f, 0f),
+                        new Vector2(-60f, 70f), new Vector2(380f, 100f));
+            adSkipText = skipButton.GetComponentInChildren<Text>();
+
+            adSkipHovered = false;
+            adActive = true;
+            StartAd(0);
+        }
+
+        static void AddTrigger(EventTrigger trigger, EventTriggerType type, System.Action action)
+        {
+            var entry = new EventTrigger.Entry { eventID = type };
+            entry.callback.AddListener(_ => action());
+            trigger.triggers.Add(entry);
+        }
+
+        void StartAd(int index)
+        {
+            adIndex = index;
+            adElapsed = 0f;
+            for (int i = 0; i < adLayouts.Length; i++)
+                adLayouts[i].Root.gameObject.SetActive(i == index);
+        }
+
+        void FinishAds()
+        {
+            adActive = false;
+            ShowGamePlaceholder();
+        }
+
+        void UpdateAd()
+        {
+            adElapsed += Time.unscaledDeltaTime;
+            float duration = adIndex == 0 ? adOneSeconds : adTwoSeconds;
+
+            if (adElapsed >= duration)
+            {
+                if (adIndex == 0) StartAd(1);      // 1분짜리를 끝까지 보면 바로 다음 광고
+                else FinishAds();                   // 45초짜리까지 끝나면 광고 끝
+                return;
+            }
+
+            AnimateAd(adLayouts[adIndex], adElapsed);
+            adProgressFill.anchorMax = new Vector2(adElapsed / duration, 1f);
+            UpdateAdSkipButton();
+        }
+
+        AdSkipState GetAdSkipState()
+        {
+            if (adIndex == 0)
+                return adElapsed < adOneReplayAt ? AdSkipState.Countdown : AdSkipState.Replay;
+
+            if (adElapsed < adTwoSkipAt) return AdSkipState.Countdown;
+
+            // 진짜로 건너뛰는 일은 없다: 마우스가 주변에 가는 순간 "다시보기"로 바뀐다
+            return adSkipHovered ? AdSkipState.Replay : AdSkipState.Skip;
+        }
+
+        void UpdateAdSkipButton()
+        {
+            switch (GetAdSkipState())
+            {
+                case AdSkipState.Countdown:
+                    float limit = adIndex == 0 ? adOneReplayAt : adTwoSkipAt;
+                    int remaining = Mathf.Max(1, Mathf.CeilToInt(limit - adElapsed));
+                    adSkipText.text = remaining + "초 남음";
+                    adSkipText.color = new Color(0.75f, 0.75f, 0.78f);
+                    break;
+                case AdSkipState.Skip:
+                    adSkipText.text = "광고 건너뛰기";
+                    adSkipText.color = Color.white;
+                    break;
+                default:
+                    // 건너뛰기와 똑같이 생겼지만 글씨만 다르다
+                    adSkipText.text = "광고 다시보기";
+                    adSkipText.color = Color.white;
+                    break;
+            }
+        }
+
+        void OnAdSkipClicked()
+        {
+            switch (GetAdSkipState())
+            {
+                case AdSkipState.Countdown:
+                    return;
+                case AdSkipState.Skip:
+                    FinishAds();       // 사실상 도달할 수 없다 (누르려면 먼저 마우스가 주변에 와야 한다)
+                    return;
+                default:
+                    StartAd(0);        // 1번 광고든 2번 광고든, 1분짜리 맨 앞 광고부터 다시
+                    return;
+            }
+        }
+
+        /// <summary>색이 도는 배경, 커졌다 작아지는 글씨, 깜빡이는 글씨, 흘러가는 글씨.</summary>
+        void AnimateAd(AdLayout ad, float t)
+        {
+            ad.Bg.color = Color.HSVToRGB((ad.Hue + t * 0.12f) % 1f, 0.75f, 0.85f);
+
+            float pulse = 1f + 0.08f * Mathf.Sin(t * 7f);
+            foreach (var rt in ad.Pulses) rt.localScale = new Vector3(pulse, pulse, 1f);
+
+            bool blinkOn = (t * 1.5f) % 1f < 0.5f;
+            foreach (var text in ad.Blinks) text.enabled = blinkOn;
+
+            if (ad.Marquee != null)
+            {
+                float x = 1920f - (t * 260f) % (1920f + ad.MarqueeWidth);
+                ad.Marquee.anchoredPosition = new Vector2(x, -ad.MarqueeY);
+            }
+        }
+
+        /// <summary>왼쪽 위 기준 좌표가 아니라 "가운데" 좌표로 놓는다. (커졌다 작아져도 가운데에서 변한다)</summary>
+        static void PlaceCentered(RectTransform rt, float centerX, float centerY, float width, float height)
+        {
+            UIKit.Place(rt, new Vector2(0f, 1f), new Vector2(0.5f, 0.5f),
+                        new Vector2(centerX, -centerY), new Vector2(width, height));
+        }
+
+        AdLayout BuildProAd()
+        {
+            var ad = new AdLayout { Hue = 0.72f };
+            ad.Root = UIKit.NewRect("Ad_Pro", screenLayer);
+            UIKit.Stretch(ad.Root);
+
+            ad.Bg = UIKit.Panel(ad.Root, "Bg", Color.blue);
+            ad.Bg.raycastTarget = false;
+            UIKit.Stretch(ad.Bg.rectTransform);
+
+            var title = UIKit.Label(ad.Root, "Only Puzzle PRO", 130, Color.white);
+            PlaceCentered(title.rectTransform, 960, 250, 1700, 170);
+            ad.Pulses.Add(title.rectTransform);
+
+            var sub = UIKit.Label(ad.Root, "광고 제거", 100, new Color(1f, 0.9f, 0.35f));
+            PlaceCentered(sub.rectTransform, 960, 420, 1700, 140);
+
+            var price = UIKit.Label(ad.Root, "9,900원", 190, Color.white);
+            PlaceCentered(price.rectTransform, 960, 610, 1700, 230);
+            ad.Pulses.Add(price.rectTransform);
+
+            var warn = UIKit.Label(ad.Root, "지금 안 사면 나중에 더 비쌉니다", 56, Color.white);
+            PlaceCentered(warn.rectTransform, 960, 820, 1700, 90);
+            ad.Blinks.Add(warn);
+
+            return ad;
+        }
+
+        AdLayout BuildPuzzleAd()
+        {
+            var ad = new AdLayout { Hue = 0.38f };
+            ad.Root = UIKit.NewRect("Ad_Puzzle", screenLayer);
+            UIKit.Stretch(ad.Root);
+
+            ad.Bg = UIKit.Panel(ad.Root, "Bg", Color.green);
+            ad.Bg.raycastTarget = false;
+            UIKit.Stretch(ad.Bg.rectTransform);
+
+            var top = UIKit.Label(ad.Root, "클릭 한 번으로", 90, Color.white);
+            PlaceCentered(top.rectTransform, 960, 260, 1700, 130);
+
+            var big = UIKit.Label(ad.Root, "퍼즐 100개 해결!", 140, Color.white);
+            PlaceCentered(big.rectTransform, 960, 470, 1800, 190);
+            ad.Pulses.Add(big.rectTransform);
+
+            // 오른쪽에서 왼쪽으로 흘러가는 글씨
+            var marquee = UIKit.Label(ad.Root, "★ 지금 설치하면 전부 무료 ★  ★ 지금 설치하면 전부 무료 ★", 64, new Color(1f, 0.97f, 0.2f), TextAnchor.MiddleLeft);
+            marquee.horizontalOverflow = HorizontalWrapMode.Overflow;
+            ad.MarqueeY = 700f;
+            ad.MarqueeWidth = 2200f;
+            UIKit.Place(marquee.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 0.5f),
+                        new Vector2(1920f, -ad.MarqueeY), new Vector2(ad.MarqueeWidth, 100f));
+            ad.Marquee = marquee.rectTransform;
+
+            return ad;
+        }
+
         // ---------------------------------------------------------------- 로딩
 
         void ShowLoading()
@@ -1367,7 +1625,7 @@ namespace OnlyPuzzle
             if (!willFail)
             {
                 yield return new WaitForSeconds(0.6f);
-                ShowGamePlaceholder();
+                ShowAds();                 // 로딩이 끝나면 광고 (1분 + 45초)
                 yield break;
             }
 
