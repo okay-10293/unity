@@ -209,6 +209,15 @@ namespace OnlyPuzzle
         int disconnectCount;
         bool MercyMode => disconnectCount > 0;
 
+        // 보안 키패드 화면 요소
+        const int KeypadSize = 100;               // 10 x 10
+        const int SecurityLength = 6;
+        string securityNumber;                    // 화면에 보이는 6자리
+        int securityIndex;                        // 지금까지 맞게 누른 개수
+        readonly int[] keypadValues = new int[KeypadSize];
+        Text[] keypadTexts;
+        Text securityProgress;
+
         // 광고 화면 요소
         enum AdSkipState { Countdown, Skip, Replay }
 
@@ -277,6 +286,8 @@ namespace OnlyPuzzle
         readonly List<string> passwordHistory = new List<string>();
         string registeredId;
         string registeredPw;
+        string pendingId;        // 캡차를 통과하기 전의 가입 정보
+        string pendingPw;
 
         // 이용약관 화면 요소
         Button noticeButton;      // 맨 아래에 가면 "약관 7.5조를 따라주세요"로 바뀌는 버튼 (눌러도 아무 일 없음)
@@ -927,8 +938,17 @@ namespace OnlyPuzzle
                 return;
             }
 
-            registeredId = id;
-            registeredPw = pw;
+            // 아이디와 비밀번호가 다 통과하면, 가입이 끝나기 전에 캡차를 먼저 통과해야 한다
+            pendingId = id;
+            pendingPw = pw;
+            ShowCaptcha();
+        }
+
+        /// <summary>캡차를 통과하면 그제서야 계정이 만들어진다.</summary>
+        void CompleteSignUp()
+        {
+            registeredId = pendingId;
+            registeredPw = pendingPw;
             ShowNotice("가입이 완료되었습니다.\n닉네임을 정해주세요.", ShowNickname);
         }
 
@@ -994,7 +1014,7 @@ namespace OnlyPuzzle
                 return;
             }
 
-            ShowCaptcha();
+            ShowSecurityKeypad();
         }
 
         // ---------------------------------------------------------------- 닉네임
@@ -1179,7 +1199,7 @@ namespace OnlyPuzzle
                 // 진짜로 계속 틀리면 사람으로 인정하고 통과시켜 준다
                 if (captchaWrongCount >= captchaWrongToPass)
                 {
-                    ShowNotice("이렇게 틀리는 걸 보니\n사람임이 틀림없군요.\n로그인이 완료되었습니다.", ShowServerSelect);
+                    ShowNotice("이렇게 틀리는 걸 보니\n사람임이 틀림없군요.", CompleteSignUp);
                     return;
                 }
 
@@ -1195,7 +1215,7 @@ namespace OnlyPuzzle
                 return;
             }
 
-            ShowNotice("인증되었습니다.\n로그인이 완료되었습니다.", ShowServerSelect);
+            ShowNotice("인증되었습니다.", CompleteSignUp);
         }
 
         static void AddOutline(GameObject go)
@@ -1345,6 +1365,120 @@ namespace OnlyPuzzle
             }
 
             ShowNotice("서버 " + serverCurrent + "에 접속합니다.", ShowLoading);
+        }
+
+        // ---------------------------------------------------------------- 보안 키패드
+
+        /// <summary>
+        /// 로그인 성공 후 보안 인증. 화면에 6자리 숫자가 보이고, 100칸 키패드로 그 숫자를 입력한다.
+        /// 지금 눌러야 할 숫자는 키패드에 딱 한 칸뿐이고 나머지 99칸은 전부 다른 숫자다.
+        /// 누를 때마다 키패드가 새로 섞인다. 틀린 칸을 누르면 처음부터 다시 입력한다.
+        /// </summary>
+        void ShowSecurityKeypad()
+        {
+            CloseModal();
+            UIKit.Clear(screenLayer);
+            noticeButton = null;
+            noticeLabel = null;
+            termsScroll = null;
+
+            var digits = new System.Text.StringBuilder();
+            for (int i = 0; i < SecurityLength; i++) digits.Append(Random.Range(0, 10));
+            securityNumber = digits.ToString();
+            securityIndex = 0;
+
+            var bg = UIKit.Panel(screenLayer, "Background", Bg);
+            UIKit.Stretch(bg.rectTransform);
+
+            var title = UIKit.Label(screenLayer, "보안 인증", 64, Ink);
+            UIKit.PlaceTopLeft(title.rectTransform, 360, 20, 1200, 80);
+
+            var guide = UIKit.Label(screenLayer, "화면에 보이는 숫자 6자리를 아래 키패드로 입력하세요", 34, Sub);
+            UIKit.PlaceTopLeft(guide.rectTransform, 260, 100, 1400, 50);
+
+            // 입력해야 할 6자리 (한 글자씩 띄워서 보여 준다)
+            var spaced = string.Join(" ", System.Array.ConvertAll(securityNumber.ToCharArray(), c => c.ToString()));
+            var number = UIKit.Label(screenLayer, spaced, 90, Ink);
+            UIKit.PlaceTopLeft(number.rectTransform, 360, 150, 1200, 110);
+
+            securityProgress = UIKit.Label(screenLayer, "", 44, Accent);
+            UIKit.PlaceTopLeft(securityProgress.rectTransform, 360, 265, 1200, 60);
+
+            // 10 x 10 키패드
+            keypadTexts = new Text[KeypadSize];
+            for (int i = 0; i < KeypadSize; i++)
+            {
+                int index = i;
+                var key = UIKit.MakeButton(screenLayer, "0", 38, Color.white, Ink, () => OnKeypadPressed(index));
+                AddOutline(key.gameObject);
+                UIKit.PlaceTopLeft((RectTransform)key.transform, 460 + (i % 10) * 100, 345 + (i / 10) * 68, 92, 62);
+                keypadTexts[i] = key.GetComponentInChildren<Text>();
+            }
+
+            RefreshSecurity();
+            ShuffleKeypad();
+        }
+
+        void RefreshSecurity()
+        {
+            var shown = new System.Text.StringBuilder();
+            for (int i = 0; i < SecurityLength; i++)
+            {
+                shown.Append(i < securityIndex ? "*" : "_");
+                if (i < SecurityLength - 1) shown.Append(' ');
+            }
+            securityProgress.text = shown.ToString();
+        }
+
+        /// <summary>지금 눌러야 할 숫자를 딱 한 칸에만 넣고, 나머지 99칸은 전부 다른 숫자로 채운다.</summary>
+        void ShuffleKeypad()
+        {
+            int needed = securityNumber[securityIndex] - '0';
+            int winner = Random.Range(0, KeypadSize);
+
+            for (int i = 0; i < KeypadSize; i++)
+            {
+                int value;
+                if (i == winner)
+                {
+                    value = needed;
+                }
+                else
+                {
+                    do { value = Random.Range(0, 10); } while (value == needed);
+                }
+
+                keypadValues[i] = value;
+                keypadTexts[i].text = value.ToString();
+            }
+        }
+
+        void OnKeypadPressed(int index)
+        {
+            int needed = securityNumber[securityIndex] - '0';
+
+            if (keypadValues[index] != needed)
+            {
+                // 틀린 칸을 누르면 처음부터 다시
+                ShowNotice("잘못 누르셨습니다.\n처음부터 다시 입력해주세요.", () =>
+                {
+                    securityIndex = 0;
+                    RefreshSecurity();
+                    ShuffleKeypad();
+                });
+                return;
+            }
+
+            securityIndex++;
+            RefreshSecurity();
+
+            if (securityIndex >= SecurityLength)
+            {
+                ShowNotice("보안 인증이 완료되었습니다.\n로그인이 완료되었습니다.", ShowServerSelect);
+                return;
+            }
+
+            ShuffleKeypad();     // 누를 때마다 배치가 새로 섞인다
         }
 
         // ---------------------------------------------------------------- 광고
