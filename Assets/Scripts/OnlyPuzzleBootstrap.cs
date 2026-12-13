@@ -382,15 +382,24 @@ namespace OnlyPuzzle
             var scaler = canvasGo.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920, 1080);
-            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
-            scaler.matchWidthOrHeight = 0.5f;
+            // 1920x1080이 어느 화면에서도 잘리지 않고 다 들어오게 맞춘다
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
 
             canvasGo.AddComponent<GraphicRaycaster>();
 
-            screenLayer = UIKit.NewRect("Screen", canvasGo.transform);
+            // 레터박스: 화면 비율이 16:9가 아니면 남는 곳은 검게 두고, 게임은 가운데 1920x1080 틀 안에만 그린다
+            var letterbox = UIKit.Panel(canvasGo.transform, "Letterbox", Color.black);
+            UIKit.Stretch(letterbox.rectTransform);
+
+            var frame = UIKit.NewRect("Frame", canvasGo.transform);
+            var center = new Vector2(0.5f, 0.5f);
+            UIKit.Place(frame, center, center, Vector2.zero, new Vector2(1920, 1080));
+            frame.gameObject.AddComponent<RectMask2D>();     // 광고의 흘러가는 글씨가 검은 띠로 새지 않게
+
+            screenLayer = UIKit.NewRect("Screen", frame);
             UIKit.Stretch(screenLayer);
 
-            modalLayer = UIKit.NewRect("Modal", canvasGo.transform);
+            modalLayer = UIKit.NewRect("Modal", frame);
             UIKit.Stretch(modalLayer);
         }
 
