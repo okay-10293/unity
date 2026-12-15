@@ -132,6 +132,40 @@ namespace OnlyPuzzle
             return input;
         }
 
+        /// <summary>여러 줄을 쓸 수 있는 입력칸 (설문조사 주관식용).</summary>
+        public static InputField MakeMultilineInput(Transform parent, string placeholder, int fontSize)
+        {
+            var bg = Panel(parent, "MultilineInput", Color.white);
+            var outline = bg.gameObject.AddComponent<Outline>();
+            outline.effectColor = new Color(0.7f, 0.73f, 0.85f, 1f);
+            outline.effectDistance = new Vector2(3f, -3f);
+
+            var input = bg.gameObject.AddComponent<InputField>();
+            input.targetGraphic = bg;
+
+            var text = Label(bg.transform, "", fontSize, new Color(0.15f, 0.17f, 0.25f), TextAnchor.UpperLeft);
+            text.supportRichText = false;
+            text.horizontalOverflow = HorizontalWrapMode.Wrap;
+            text.verticalOverflow = VerticalWrapMode.Truncate;
+            Stretch(text.rectTransform);
+            text.rectTransform.offsetMin = new Vector2(20, 12);
+            text.rectTransform.offsetMax = new Vector2(-20, -12);
+
+            var ph = Label(bg.transform, placeholder, fontSize, new Color(0.6f, 0.62f, 0.7f), TextAnchor.UpperLeft);
+            ph.horizontalOverflow = HorizontalWrapMode.Wrap;
+            ph.verticalOverflow = VerticalWrapMode.Truncate;
+            Stretch(ph.rectTransform);
+            ph.rectTransform.offsetMin = new Vector2(20, 12);
+            ph.rectTransform.offsetMax = new Vector2(-20, -12);
+
+            input.textComponent = text;
+            input.placeholder = ph;
+            input.lineType = InputField.LineType.MultiLineNewline;
+            input.contentType = InputField.ContentType.Standard;
+            input.characterLimit = 600;
+            return input;
+        }
+
         static Sprite _triangleUp, _triangleDown;
 
         /// <summary>이미지 파일 없이 코드로 그린 흰색 삼각형 (위 화살표 / 아래 화살표).</summary>

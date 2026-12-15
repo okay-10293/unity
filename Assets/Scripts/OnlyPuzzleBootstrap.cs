@@ -50,6 +50,9 @@ namespace OnlyPuzzle
         [SerializeField] float adOneReplayAt = 30f;
         [SerializeField] float adTwoSkipAt = 20f;
 
+        [Header("설문조사 목록 스크롤 속도 (작을수록 답답하다)")]
+        [SerializeField] float surveyScrollSensitivity = 40f;
+
         [Header("약관 스크롤 속도 (작을수록 답답하다)")]
         [SerializeField] float termsScrollSensitivity = 4f;
 
@@ -1490,6 +1493,329 @@ namespace OnlyPuzzle
             ShuffleKeypad();     // 누를 때마다 배치가 새로 섞인다
         }
 
+        // ---------------------------------------------------------------- 설문조사
+
+        enum SurveyKind { Radio, Check, Number, FreeText }
+
+        class SurveyQuestion
+        {
+            public int Id;
+            public SurveyKind Kind;
+            public string Title;
+            public string Hint;
+            public string[] Options;
+            public int FollowMin;               // 어떤 답을 골라도 이유를 이만큼 이상 쓰게 한다 (0이면 없음)
+            public string FollowTemplate;
+
+            public int Selected = -1;           // 라디오/번호: 고른 칸 (번호는 점수 - 1)
+            public bool[] Checked;              // 체크박스
+            public Image[] Marks;               // 체크 표시
+            public Image[] NumberBgs;
+            public Text[] NumberTexts;
+            public InputField Input;            // 주관식
+            public InputField Follow;           // "이유를 쓰세요" 입력칸
+            public GameObject FollowRoot;
+            public Text FollowLabel;
+        }
+
+        List<SurveyQuestion> surveyQuestions;
+
+        static readonly string[] SurveyBannedWords = { "짜증", "싫", "별로", "최악", "못", "나쁜", "망" };
+
+        static List<SurveyQuestion> CreateSurveyQuestions()
+        {
+            return new List<SurveyQuestion>
+            {
+                new SurveyQuestion
+                {
+                    Id = 1, Kind = SurveyKind.Radio, Title = "1. 게임에 만족하십니까?", Hint = "하나만 선택해주세요.",
+                    Options = new[] { "만족", "보통", "불만족" },
+                    FollowMin = 100, FollowTemplate = "'{0}'을(를) 선택하신 이유를 100자 이상 작성해주세요.",
+                },
+                new SurveyQuestion
+                {
+                    Id = 2, Kind = SurveyKind.Check, Title = "2. 마음에 드는 점을 모두 고르세요.", Hint = "3개 이상 선택해주세요.",
+                    Options = new[] { "그래픽", "사운드", "확인창", "이용약관", "개인정보 동의", "로그인 과정", "캡차", "서버 선택", "광고", "없음" },
+                },
+                new SurveyQuestion
+                {
+                    Id = 3, Kind = SurveyKind.Number, Title = "3. 이 게임에 점수를 주신다면?", Hint = "1점(낮음) ~ 5점(높음)",
+                    Options = new[] { "1", "2", "3", "4", "5" },
+                    FollowMin = 50, FollowTemplate = "{0}점을 주신 이유를 50자 이상 작성해주세요.",
+                },
+                new SurveyQuestion
+                {
+                    Id = 4, Kind = SurveyKind.Check, Title = "4. 개선되었으면 하는 점을 고르세요.", Hint = "정확히 2개를 선택해주세요.",
+                    Options = new[] { "확인창 개수", "약관 길이", "비밀번호 규칙", "캡차", "서버 찾기", "광고 길이", "마우스 감도", "없음" },
+                },
+                new SurveyQuestion
+                {
+                    Id = 5, Kind = SurveyKind.FreeText, Title = "5. 개발자에게 하고 싶은 말을 적어주세요.",
+                    Hint = "50자 이상, 부정적인 표현은 사용할 수 없습니다.",
+                },
+                new SurveyQuestion
+                {
+                    Id = 6, Kind = SurveyKind.Radio, Title = "6. 이 설문조사는 만족스러우셨습니까?", Hint = "하나만 선택해주세요.",
+                    Options = new[] { "예", "아니오" },
+                    FollowMin = 100, FollowTemplate = "'{0}'를 선택하신 이유를 100자 이상 작성해주세요.",
+                },
+                new SurveyQuestion
+                {
+                    Id = 7, Kind = SurveyKind.Check, Title = "7. 동의 항목", Hint = "[필수]",
+                    Options = new[] { "[필수] 위 답변을 개발자가 마음대로 수정하고 이용하는 데 동의합니다." },
+                },
+            };
+        }
+
+        /// <summary>
+        /// 광고 뒤의 설문조사. 체크박스, 라디오, 번호, 주관식이 섞여 있고
+        /// 어떤 답을 골라도 이유를 더 길게 쓰라고 한다. 제출하면 맨 위 문항부터 하나씩만 문제를 알려 준다.
+        /// </summary>
+        void ShowSurvey()
+        {
+            CloseModal();
+            UIKit.Clear(screenLayer);
+            noticeButton = null;
+            noticeLabel = null;
+            termsScroll = null;
+
+            var bg = UIKit.Panel(screenLayer, "Background", Bg);
+            UIKit.Stretch(bg.rectTransform);
+
+            var title = UIKit.Label(screenLayer, "게임 만족도 조사", 60, Ink);
+            UIKit.PlaceTopLeft(title.rectTransform, 360, 25, 1200, 100);
+
+            surveyQuestions = CreateSurveyQuestions();
+            var content = BuildScrollArea(360, 140, 1200, 720, surveyScrollSensitivity);
+            foreach (var q in surveyQuestions) BuildSurveyQuestion(content, q);
+
+            var submit = UIKit.MakeButton(screenLayer, "제출", 52, Accent, Color.white, OnSurveySubmit);
+            UIKit.PlaceTopLeft((RectTransform)submit.transform, 700, 890, 520, 120);
+        }
+
+        static Text AddLabelRow(Transform parent, string text, int size, Color color, float height,
+                                TextAnchor align = TextAnchor.MiddleLeft)
+        {
+            var label = UIKit.Label(parent, text, size, color, align);
+            var element = label.gameObject.AddComponent<LayoutElement>();
+            element.preferredHeight = height;
+            return label;
+        }
+
+        static void SetupVerticalGroup(VerticalLayoutGroup group, float spacing)
+        {
+            group.spacing = spacing;
+            group.childControlWidth = true;
+            group.childControlHeight = true;
+            group.childForceExpandWidth = true;
+            group.childForceExpandHeight = false;
+        }
+
+        /// <summary>여러 줄 입력칸 + 글자 수 표시</summary>
+        static InputField AddSurveyTextBox(Transform parent, string placeholder, float height)
+        {
+            var input = UIKit.MakeMultilineInput(parent, placeholder, 34);
+            var element = input.gameObject.AddComponent<LayoutElement>();
+            element.preferredHeight = height;
+
+            var counter = AddLabelRow(parent, "0자", 30, Sub, 40, TextAnchor.MiddleRight);
+            input.onValueChanged.AddListener(value => counter.text = value.Length + "자");
+            return input;
+        }
+
+        void BuildSurveyQuestion(RectTransform content, SurveyQuestion q)
+        {
+            var block = UIKit.NewRect("Question " + q.Id, content);
+            var group = block.gameObject.AddComponent<VerticalLayoutGroup>();
+            SetupVerticalGroup(group, 8);
+            group.padding = new RectOffset(0, 0, 0, 36);
+
+            AddLabelRow(block, "<b>" + q.Title + "</b>", 40, Ink, 56);
+            if (!string.IsNullOrEmpty(q.Hint)) AddLabelRow(block, q.Hint, 30, Sub, 44);
+
+            switch (q.Kind)
+            {
+                case SurveyKind.Radio:
+                case SurveyKind.Check:
+                    q.Checked = new bool[q.Options.Length];
+                    q.Marks = new Image[q.Options.Length];
+                    for (int i = 0; i < q.Options.Length; i++)
+                    {
+                        int index = i;
+                        var row = UIKit.NewRect("Option", block);
+                        var element = row.gameObject.AddComponent<LayoutElement>();
+                        element.preferredHeight = q.Options[i].Length > 26 ? 100 : 80;
+                        q.Marks[i] = BuildCheckRow(row, q.Options[i], () => OnSurveyOption(q, index));
+                    }
+                    break;
+
+                case SurveyKind.Number:
+                {
+                    var row = UIKit.NewRect("Numbers", block);
+                    var rowElement = row.gameObject.AddComponent<LayoutElement>();
+                    rowElement.preferredHeight = 80;
+                    var layout = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+                    layout.spacing = 16;
+                    layout.childAlignment = TextAnchor.MiddleLeft;
+                    layout.childControlWidth = true;
+                    layout.childControlHeight = true;
+                    layout.childForceExpandWidth = false;
+                    layout.childForceExpandHeight = false;
+
+                    q.NumberBgs = new Image[q.Options.Length];
+                    q.NumberTexts = new Text[q.Options.Length];
+                    for (int i = 0; i < q.Options.Length; i++)
+                    {
+                        int score = i + 1;
+                        var button = UIKit.MakeButton(row, score.ToString(), 38, Color.white, Ink, () => OnSurveyNumber(q, score));
+                        AddOutline(button.gameObject);
+                        var element = button.gameObject.AddComponent<LayoutElement>();
+                        element.preferredWidth = 90;
+                        element.preferredHeight = 70;
+                        q.NumberBgs[i] = (Image)button.targetGraphic;
+                        q.NumberTexts[i] = button.GetComponentInChildren<Text>();
+                    }
+                    break;
+                }
+
+                case SurveyKind.FreeText:
+                    q.Input = AddSurveyTextBox(block, "여기에 입력하세요", 200);
+                    break;
+            }
+
+            // 어떤 답을 골라도 나타나는 "이유를 더 길게 쓰세요"
+            if (q.FollowMin > 0)
+            {
+                var follow = UIKit.NewRect("FollowUp", block);
+                var followGroup = follow.gameObject.AddComponent<VerticalLayoutGroup>();
+                SetupVerticalGroup(followGroup, 6);
+                followGroup.padding = new RectOffset(24, 0, 10, 0);
+
+                q.FollowLabel = AddLabelRow(follow, "", 32, Ink, 50);
+                q.Follow = AddSurveyTextBox(follow, "여기에 입력하세요", 220);
+                q.FollowRoot = follow.gameObject;
+                q.FollowRoot.SetActive(false);
+            }
+        }
+
+        void OnSurveyOption(SurveyQuestion q, int index)
+        {
+            if (q.Kind == SurveyKind.Radio)
+            {
+                q.Selected = index;
+                for (int i = 0; i < q.Marks.Length; i++) q.Marks[i].gameObject.SetActive(i == index);
+                ShowSurveyFollowUp(q, q.Options[index]);
+            }
+            else
+            {
+                q.Checked[index] = !q.Checked[index];
+                q.Marks[index].gameObject.SetActive(q.Checked[index]);
+            }
+        }
+
+        void OnSurveyNumber(SurveyQuestion q, int score)
+        {
+            q.Selected = score - 1;
+            for (int i = 0; i < q.NumberBgs.Length; i++)
+            {
+                bool on = i == q.Selected;
+                q.NumberBgs[i].color = on ? Accent : Color.white;
+                q.NumberTexts[i].color = on ? Color.white : Ink;
+            }
+            ShowSurveyFollowUp(q, score.ToString());
+        }
+
+        static void ShowSurveyFollowUp(SurveyQuestion q, string answer)
+        {
+            if (q.FollowRoot == null) return;
+            q.FollowRoot.SetActive(true);
+            q.FollowLabel.text = "[필수] " + string.Format(q.FollowTemplate, answer);
+        }
+
+        static bool SurveyHas(SurveyQuestion q, string option)
+        {
+            for (int i = 0; i < q.Options.Length; i++)
+                if (q.Options[i] == option && q.Checked[i]) return true;
+            return false;
+        }
+
+        static int SurveyCheckedCount(SurveyQuestion q)
+        {
+            int count = 0;
+            for (int i = 0; i < q.Checked.Length; i++) if (q.Checked[i]) count++;
+            return count;
+        }
+
+        void OnSurveySubmit()
+        {
+            string problem = ValidateSurvey();
+            if (problem != null)
+            {
+                ShowNotice(problem);
+                return;
+            }
+
+            ShowNotice("설문 제출이 완료되었습니다.\n(답변이 너무 길어 일부만 저장되었습니다)", ShowGamePlaceholder);
+        }
+
+        /// <summary>맨 위 문항부터 보면서, 처음 걸린 문제 하나만 알려 준다. (입력한 답은 지우지 않는다)</summary>
+        string ValidateSurvey()
+        {
+            foreach (var q in surveyQuestions)
+            {
+                switch (q.Kind)
+                {
+                    case SurveyKind.Radio:
+                    case SurveyKind.Number:
+                    {
+                        if (q.Selected < 0) return q.Id + "번 문항에 답해주세요.";
+                        if (q.FollowMin > 0)
+                        {
+                            int length = q.Follow.text.Length;
+                            if (length < q.FollowMin)
+                                return q.Id + "번 문항: 이유를 " + q.FollowMin + "자 이상 입력해주세요. (현재 " + length + "자)";
+                        }
+                        break;
+                    }
+
+                    case SurveyKind.Check:
+                    {
+                        int count = SurveyCheckedCount(q);
+                        if (q.Id == 2)
+                        {
+                            if (count < 3) return "2번 문항: 3개 이상 선택해주세요. (현재 " + count + "개)";
+                            if (SurveyHas(q, "없음") && count > 1) return "2번 문항: '없음'은 다른 항목과 함께 선택할 수 없습니다.";
+                            if (SurveyHas(q, "광고")) return "2번 문항: '광고'는 마음에 드는 점으로 선택할 수 없습니다.";
+                        }
+                        else if (q.Id == 4)
+                        {
+                            if (count != 2) return "4번 문항: 정확히 2개를 선택해주세요. (현재 " + count + "개)";
+                            if (SurveyHas(q, "없음")) return "4번 문항: '없음'은 선택할 수 없습니다.";
+                        }
+                        else if (q.Id == 7)
+                        {
+                            if (count < 1) return "필수 항목에 모두 동의해주세요.";
+                        }
+                        break;
+                    }
+
+                    case SurveyKind.FreeText:
+                    {
+                        string value = q.Input.text;
+                        if (value.Length < 50)
+                            return q.Id + "번 문항: 50자 이상 입력해주세요. (현재 " + value.Length + "자)";
+                        foreach (var word in SurveyBannedWords)
+                        {
+                            if (value.Contains(word))
+                                return q.Id + "번 문항: 부정적인 표현은 사용할 수 없습니다. ('" + word + "' 포함)";
+                        }
+                        break;
+                    }
+                }
+            }
+            return null;
+        }
+
         // ---------------------------------------------------------------- 광고
 
         /// <summary>
@@ -1565,7 +1891,7 @@ namespace OnlyPuzzle
         void FinishAds()
         {
             adActive = false;
-            ShowGamePlaceholder();
+            ShowSurvey();          // 광고가 끝나면 설문조사
         }
 
         void UpdateAd()
