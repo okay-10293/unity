@@ -16,6 +16,7 @@ namespace OnlyPuzzle
         RectTransform cursorRect;
         Vector2 position;
         bool skipNextDelta = true;
+        bool released;                // ESC로 마우스를 풀어 준 상태
 
         public void Init(VirtualCursorInput inputOverride, System.Func<float> speedProvider)
         {
@@ -33,7 +34,7 @@ namespace OnlyPuzzle
         {
             if (!focused) return;
             skipNextDelta = true;      // 창에 돌아온 직후의 큰 움직임은 무시
-            Cursor.visible = false;
+            Cursor.visible = released;
         }
 
         void OnDestroy()
@@ -44,6 +45,23 @@ namespace OnlyPuzzle
         void Update()
         {
 #if ENABLE_INPUT_SYSTEM
+            // ESC: 마우스 풀기 / 다시 누르면 게임으로
+            var keyboard = UnityEngine.InputSystem.Keyboard.current;
+            if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
+            {
+                released = !released;
+                skipNextDelta = true;
+                Cursor.visible = released;
+                if (cursorRect != null) cursorRect.gameObject.SetActive(!released);
+            }
+
+            if (released)
+            {
+                // 풀려 있는 동안의 클릭이 게임 버튼을 누르지 않게 화면 밖에 둔다
+                if (input != null) input.Position = new Vector2(-10000f, -10000f);
+                return;
+            }
+
             var mouse = UnityEngine.InputSystem.Mouse.current;
             if (mouse != null && input != null && Application.isFocused)
             {

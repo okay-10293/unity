@@ -361,9 +361,16 @@ namespace OnlyPuzzle
 
         void EnsureEventSystem()
         {
-            if (FindFirstObjectByType<EventSystem>() != null) return;
+            var existing = FindFirstObjectByType<EventSystem>();
+            if (existing != null)
+            {
+                existing.sendNavigationEvents = false;
+                return;
+            }
 
             var go = new GameObject("EventSystem", typeof(EventSystem));
+            // 키보드(Enter/방향키)로 버튼을 누를 수 있으면 광고 건너뛰기, 감도 1% 같은 함정이 다 뚫린다
+            go.GetComponent<EventSystem>().sendNavigationEvents = false;
 #if ENABLE_INPUT_SYSTEM && !ENABLE_LEGACY_INPUT_MANAGER
             go.AddComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>();
 #else
@@ -2270,7 +2277,21 @@ namespace OnlyPuzzle
 
             var close = UIKit.MakeButton(box.transform, "닫기", 44, Accent, Color.white, CloseModal);
             UIKit.Place((RectTransform)close.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                        new Vector2(0, 40), new Vector2(360, 110));
+                        new Vector2(-220, 40), new Vector2(360, 110));
+
+            var quit = UIKit.MakeButton(box.transform, "게임 나가기", 44, Accent, Color.white, QuitGame);
+            UIKit.Place((RectTransform)quit.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                        new Vector2(220, 40), new Vector2(360, 110));
+        }
+
+        static void QuitGame()
+        {
+            PlayerPrefs.Save();
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
         }
 
         void BuildStepControl(Transform parent, StepControl c)
