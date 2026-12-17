@@ -16,6 +16,7 @@ namespace OnlyPuzzle
         RectTransform cursorRect;
         Vector2 position;
         bool skipNextDelta = true;
+        int warpSkipFrames;           // 진짜 커서를 가운데로 옮긴 직후 몇 프레임은 delta를 무시
         bool released;                // ESC로 마우스를 풀어 준 상태
 
         public void Init(VirtualCursorInput inputOverride, System.Func<float> speedProvider)
@@ -30,11 +31,11 @@ namespace OnlyPuzzle
             ApplyLock();
         }
 
-        // 진짜 커서는 화면에 가둬 숨기고, 움직인 양(delta)만 읽는다.
-        // (매 프레임 WarpCursorPosition으로 되돌리는 방식은 위치 갱신이 한 프레임씩 밀려서 끊기고 튀었다)
+        // 진짜 커서는 창 안에 가둬(Confined) 숨기고, 움직인 양(delta)만 읽는다.
+        // 주의: Locked로 하면 유니티 UI가 클릭을 전부 무시하므로 절대 쓰면 안 된다.
         void ApplyLock()
         {
-            Cursor.lockState = released ? CursorLockMode.None : CursorLockMode.Locked;
+            Cursor.lockState = released ? CursorLockMode.None : CursorLockMode.Confined;
             Cursor.visible = released;
         }
 
@@ -78,6 +79,10 @@ namespace OnlyPuzzle
                 {
                     skipNextDelta = false;
                 }
+                else if (warpSkipFrames > 0)
+                {
+                    warpSkipFrames--;
+                }
                 else
                 {
                     // 이번 프레임에 진짜 마우스가 움직인 만큼
@@ -85,6 +90,16 @@ namespace OnlyPuzzle
                     float s = speed != null ? speed() : 1f;
                     position.x = Mathf.Clamp(position.x + delta.x * s, 0f, Screen.width - 1f);
                     position.y = Mathf.Clamp(position.y + delta.y * s, 0f, Screen.height - 1f);
+                }
+
+                // 진짜 커서가 창 가장자리에 가까워질 때만 가운데로 되돌려, 계속 움직일 수 있게 한다
+                // (매 프레임 되돌리면 위치 갱신이 한 프레임씩 밀려 끊기고 튄다)
+                Vector2 real = mouse.position.ReadValue();
+                float mx = Screen.width * 0.25f, my = Screen.height * 0.25f;
+                if (real.x < mx || real.x > Screen.width - mx || real.y < my || real.y > Screen.height - my)
+                {
+                    mouse.WarpCursorPosition(new Vector2(Screen.width / 2f, Screen.height / 2f));
+                    warpSkipFrames = 2;
                 }
 
                 input.Position = position;
