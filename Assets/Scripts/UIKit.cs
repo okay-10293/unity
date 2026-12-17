@@ -64,6 +64,48 @@ namespace OnlyPuzzle
             return img;
         }
 
+        /// <summary>모서리 둥글기 (1920x1080 기준 픽셀). 더 둥글게/각지게는 이 값만 바꾸면 된다.</summary>
+        const int CornerRadius = 10;
+
+        static Sprite _rounded;
+
+        /// <summary>모서리를 살짝 둥글게 깎는다. 크기가 달라도 둥글기는 같다. (9-slice)</summary>
+        public static void Round(Image img)
+        {
+            if (_rounded == null) _rounded = CreateRoundedSprite(CornerRadius);
+            img.sprite = _rounded;
+            img.type = Image.Type.Sliced;
+        }
+
+        static Sprite CreateRoundedSprite(int radius)
+        {
+            int size = radius * 2 + 4;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+            tex.wrapMode = TextureWrapMode.Clamp;
+
+            var pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    // 가장 가까운 모서리 원의 중심에서 벗어난 거리로 알파를 정한다 (경계 1px은 부드럽게)
+                    float px = x + 0.5f, py = y + 0.5f;
+                    float dx = px - Mathf.Clamp(px, radius, size - radius);
+                    float dy = py - Mathf.Clamp(py, radius, size - radius);
+                    float a = Mathf.Clamp01(radius - Mathf.Sqrt(dx * dx + dy * dy) + 0.5f);
+                    pixels[y * size + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(a * 255f));
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply();
+
+            float border = radius + 1;
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f,
+                                 0, SpriteMeshType.FullRect, new Vector4(border, border, border, border));
+        }
+
         public static Text Label(Transform parent, string text, int size, Color color,
                                  TextAnchor align = TextAnchor.MiddleCenter)
         {
@@ -85,6 +127,7 @@ namespace OnlyPuzzle
                                         Color bg, Color fg, Action onClick)
         {
             var img = Panel(parent, label + " Button", bg);
+            Round(img);
             var btn = img.gameObject.AddComponent<Button>();
             btn.targetGraphic = img;
 
@@ -105,6 +148,7 @@ namespace OnlyPuzzle
         public static InputField MakeInput(Transform parent, string placeholder, int fontSize, bool password)
         {
             var bg = Panel(parent, "Input", Color.white);
+            Round(bg);
             var outline = bg.gameObject.AddComponent<Outline>();
             outline.effectColor = new Color(0.7f, 0.73f, 0.85f, 1f);
             outline.effectDistance = new Vector2(3f, -3f);
@@ -137,6 +181,7 @@ namespace OnlyPuzzle
         public static InputField MakeMultilineInput(Transform parent, string placeholder, int fontSize)
         {
             var bg = Panel(parent, "MultilineInput", Color.white);
+            Round(bg);
             var outline = bg.gameObject.AddComponent<Outline>();
             outline.effectColor = new Color(0.7f, 0.73f, 0.85f, 1f);
             outline.effectDistance = new Vector2(3f, -3f);

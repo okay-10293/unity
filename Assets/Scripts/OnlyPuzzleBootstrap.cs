@@ -461,6 +461,7 @@ namespace OnlyPuzzle
 
             // 스크롤 영역
             var frame = UIKit.Panel(screenLayer, "TermsFrame", Color.white);
+            UIKit.Round(frame);
             UIKit.PlaceTopLeft(frame.rectTransform, 160, 170, 1600, 600);
 
             var viewport = UIKit.Panel(frame.transform, "Viewport", Color.white);
@@ -1169,6 +1170,7 @@ namespace OnlyPuzzle
             UIKit.PlaceTopLeft(card.rectTransform, 550, 20, 820, 990);
 
             var header = UIKit.Panel(screenLayer, "Header", Accent);
+            UIKit.Round(header);
             UIKit.PlaceTopLeft(header.rectTransform, 550, 20, 820, 170);
             var headerText = UIKit.Label(header.transform,
                 "보이는 글자를 그대로 입력하세요", 44, Color.white);
@@ -1242,6 +1244,9 @@ namespace OnlyPuzzle
 
         static void AddOutline(GameObject go)
         {
+            var image = go.GetComponent<Image>();
+            if (image != null) UIKit.Round(image);
+
             var outline = go.AddComponent<Outline>();
             outline.effectColor = new Color(0.7f, 0.73f, 0.85f, 1f);
             outline.effectDistance = new Vector2(3f, -3f);
@@ -2128,6 +2133,7 @@ namespace OnlyPuzzle
             UIKit.Stretch(blocker.rectTransform);
 
             var box = UIKit.Panel(modalLayer, "Notice", Color.white);
+            UIKit.Round(box);
             UIKit.Place(box.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                         Vector2.zero, new Vector2(1100, 480));
 
@@ -2253,6 +2259,7 @@ namespace OnlyPuzzle
 
             const float boardSize = 780f;
             var boardBg = UIKit.Panel(screenLayer, "Board", BarBg);
+            UIKit.Round(boardBg);
             slideBoard = boardBg.rectTransform;
             UIKit.PlaceTopLeft(slideBoard, (1920f - boardSize) / 2f, 160, boardSize, boardSize);
 
@@ -2359,6 +2366,7 @@ namespace OnlyPuzzle
             UIKit.Stretch(blocker.rectTransform);
 
             var box = UIKit.Panel(modalLayer, "Dialog", Color.white);
+            UIKit.Round(box);
             UIKit.Place(box.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                         Vector2.zero, new Vector2(1000, 520));
 
@@ -2405,6 +2413,7 @@ namespace OnlyPuzzle
             UIKit.Stretch(blocker.rectTransform);
 
             var box = UIKit.Panel(modalLayer, "Settings", Color.white);
+            UIKit.Round(box);
             UIKit.Place(box.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                         Vector2.zero, new Vector2(1200, 900));
 
