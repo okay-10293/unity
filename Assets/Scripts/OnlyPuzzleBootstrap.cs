@@ -433,18 +433,18 @@ namespace OnlyPuzzle
             var bg = UIKit.Panel(screenLayer, "Background", Bg);
             UIKit.Stretch(bg.rectTransform);
 
-            var title = UIKit.Label(screenLayer, "Only Puzzle", 120, Ink);
-            UIKit.Place(title.rectTransform, center, center, new Vector2(0, 120), new Vector2(1200, 160));
+            var title = UIKit.Label(screenLayer, "Only Puzzle", 168, Ink);
+            UIKit.Place(title.rectTransform, center, center, new Vector2(0, 210), new Vector2(1500, 220));
 
-            var sub = UIKit.Label(screenLayer, "차분하게 즐기는 퍼즐 게임", 40, Sub);
-            UIKit.Place(sub.rectTransform, center, center, new Vector2(0, 15), new Vector2(1200, 70));
+            var sub = UIKit.Label(screenLayer, "차분하게 즐기는 퍼즐 게임", 54, Sub);
+            UIKit.Place(sub.rectTransform, center, center, new Vector2(0, 45), new Vector2(1500, 90));
 
-            var start = UIKit.MakeButton(screenLayer, "게임 시작", 48, Accent, Color.white, OnStartPressed);
-            UIKit.Place((RectTransform)start.transform, center, center, new Vector2(0, -140), new Vector2(440, 120));
+            var start = UIKit.MakeButton(screenLayer, "게임 시작", 64, Accent, Color.white, OnStartPressed);
+            UIKit.Place((RectTransform)start.transform, center, center, new Vector2(0, -250), new Vector2(580, 160));
 
-            var settings = UIKit.MakeButton(screenLayer, "설정", 36, Accent, Color.white, OpenSettings);
+            var settings = UIKit.MakeButton(screenLayer, "설정", 48, Accent, Color.white, OpenSettings);
             UIKit.Place((RectTransform)settings.transform, new Vector2(1, 1), new Vector2(1, 1),
-                        new Vector2(-40, -40), new Vector2(180, 80));
+                        new Vector2(-56, -56), new Vector2(240, 108));
         }
 
         // ---------------------------------------------------------------- 이용약관
