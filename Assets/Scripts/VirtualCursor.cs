@@ -27,18 +27,27 @@ namespace OnlyPuzzle
             input.Position = position;
 
             BuildGraphic();
-            Cursor.visible = false;
+            ApplyLock();
+        }
+
+        // 진짜 커서는 화면에 가둬 숨기고, 움직인 양(delta)만 읽는다.
+        // (매 프레임 WarpCursorPosition으로 되돌리는 방식은 위치 갱신이 한 프레임씩 밀려서 끊기고 튀었다)
+        void ApplyLock()
+        {
+            Cursor.lockState = released ? CursorLockMode.None : CursorLockMode.Locked;
+            Cursor.visible = released;
         }
 
         void OnApplicationFocus(bool focused)
         {
             if (!focused) return;
             skipNextDelta = true;      // 창에 돌아온 직후의 큰 움직임은 무시
-            Cursor.visible = released;
+            ApplyLock();
         }
 
         void OnDestroy()
         {
+            Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
         }
 
@@ -51,7 +60,7 @@ namespace OnlyPuzzle
             {
                 released = !released;
                 skipNextDelta = true;
-                Cursor.visible = released;
+                ApplyLock();
                 if (cursorRect != null) cursorRect.gameObject.SetActive(!released);
             }
 
@@ -65,22 +74,19 @@ namespace OnlyPuzzle
             var mouse = UnityEngine.InputSystem.Mouse.current;
             if (mouse != null && input != null && Application.isFocused)
             {
-                var center = new Vector2(Screen.width / 2f, Screen.height / 2f);
-
                 if (skipNextDelta)
                 {
                     skipNextDelta = false;
                 }
                 else
                 {
-                    // 마지막으로 가운데로 되돌린 뒤 진짜 마우스가 움직인 만큼
-                    Vector2 delta = mouse.position.ReadValue() - center;
+                    // 이번 프레임에 진짜 마우스가 움직인 만큼
+                    Vector2 delta = mouse.delta.ReadValue();
                     float s = speed != null ? speed() : 1f;
                     position.x = Mathf.Clamp(position.x + delta.x * s, 0f, Screen.width - 1f);
                     position.y = Mathf.Clamp(position.y + delta.y * s, 0f, Screen.height - 1f);
                 }
 
-                mouse.WarpCursorPosition(center);
                 input.Position = position;
             }
 #endif

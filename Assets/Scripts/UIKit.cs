@@ -74,6 +74,7 @@ namespace OnlyPuzzle
             t.fontSize = size;
             t.color = color;
             t.alignment = align;
+            t.alignByGeometry = true;      // 폰트 여백이 아니라 실제 글자 모양 기준으로 정렬 (버튼 글씨가 치우치는 것 방지)
             t.horizontalOverflow = HorizontalWrapMode.Wrap;
             t.verticalOverflow = VerticalWrapMode.Overflow;
             t.raycastTarget = false;
