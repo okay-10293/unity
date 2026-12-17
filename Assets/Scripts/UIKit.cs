@@ -38,6 +38,8 @@ namespace OnlyPuzzle
         {
             get
             {
+                // 귀여운 글꼴(주아). 파일이 없으면 아래의 컴퓨터 기본 글꼴을 쓴다
+                if (_font == null) _font = Resources.Load<Font>("Fonts/Jua-Regular");
                 if (_font == null)
                 {
                     _font = Font.CreateDynamicFontFromOSFont(new[]
