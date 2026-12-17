@@ -21,9 +21,9 @@ namespace OnlyPuzzle
         [Header("마지막 슬라이드 퍼즐 한 변의 칸 수 (3이면 8퍼즐, 4이면 15퍼즐)")]
         [SerializeField] int slidePuzzleSize = 3;
 
-        // 처음 마우스 감도 (1~100, 100이 보통 속도). 낮을수록 답답하다.
+        // 처음 마우스 감도 (1~20, 1칸 = 보통 속도의 5%, 20이 보통 속도). 낮을수록 답답하다.
         // 씬에 저장된 옛 값에 덮어쓰이지 않도록 인스펙터 값이 아니라 코드 상수로 둔다.
-        const int MouseSensitivityAtStart = 10;
+        const int MouseSensitivityAtStart = 1;
 
         [Header("\"이미 있는 아이디입니다\"가 뜨는 서로 다른 아이디의 수 (같은 아이디는 횟수에 안 센다)")]
         [SerializeField] int idTakenIdCount = 5;
@@ -207,7 +207,7 @@ namespace OnlyPuzzle
         int volume;
 
         // 설정창 요소
-        int mouseSensitivity;                 // 가짜 커서의 속도 (%) - 매번 켤 때마다 낮게 시작한다
+        int mouseSensitivity;                 // 가짜 커서의 속도 (1~20) - 매번 켤 때마다 낮게 시작한다
         VirtualCursorInput virtualCursorInput;
         VirtualCursor virtualCursor;
 
@@ -312,12 +312,12 @@ namespace OnlyPuzzle
             ApplyVolume();
 
             // 시작하자마자 마우스가 답답하다 (감도는 저장하지 않는다)
-            mouseSensitivity = Mathf.Clamp(MouseSensitivityAtStart, 1, 100);
+            mouseSensitivity = Mathf.Clamp(MouseSensitivityAtStart, 1, 20);
             if (virtualCursorInput != null)
             {
                 virtualCursor = new GameObject("VirtualCursor").AddComponent<VirtualCursor>();
-                virtualCursor.Init(virtualCursorInput, () => mouseSensitivity / 100f);
-                Debug.Log("[OnlyPuzzle] 가짜 마우스 커서 켜짐 (감도 " + mouseSensitivity + "%)");
+                virtualCursor.Init(virtualCursorInput, () => mouseSensitivity / 20f);
+                Debug.Log("[OnlyPuzzle] 가짜 마우스 커서 켜짐 (감도 " + mouseSensitivity + " / 20)");
             }
             else
             {
@@ -429,89 +429,22 @@ namespace OnlyPuzzle
 
             var center = new Vector2(0.5f, 0.5f);
 
-            // 배경: 위에서 아래로 살짝 짙어지는 그라데이션
-            var bg = UIKit.Panel(screenLayer, "Background", Color.white);
-            bg.sprite = UIKit.GradientSprite(Bg, new Color(0.84f, 0.89f, 1f));
+            // 장식 없이 단색 배경, 제목, 버튼만 둔다
+            var bg = UIKit.Panel(screenLayer, "Background", Bg);
             UIKit.Stretch(bg.rectTransform);
 
-            // 퍼즐 조각 장식: 양옆에 파스텔색 조각이 천천히 둥실거린다
-            var tileColors = new[]
-            {
-                new Color(0.25f, 0.45f, 0.85f, 0.22f),
-                new Color(0.55f, 0.45f, 0.90f, 0.20f),
-                new Color(0.30f, 0.75f, 0.70f, 0.22f),
-                new Color(0.98f, 0.78f, 0.35f, 0.28f),
-            };
-            var tiles = new[]
-            {
-                // x, y, 크기, 기울기
-                new Vector4(-760f, 310f, 150f, 14f),
-                new Vector4(-860f, 40f, 100f, -10f),
-                new Vector4(-720f, -170f, 190f, 8f),
-                new Vector4(-840f, -400f, 110f, -16f),
-                new Vector4(740f, 250f, 120f, -12f),
-                new Vector4(850f, -20f, 170f, 10f),
-                new Vector4(700f, -230f, 110f, -8f),
-                new Vector4(830f, -400f, 160f, 15f),
-            };
-            for (int i = 0; i < tiles.Length; i++)
-            {
-                var t = tiles[i];
-                var tile = UIKit.Deco(screenLayer, "Tile" + i, tileColors[i % tileColors.Length],
-                                      new Vector2(t.x, t.y), new Vector2(t.z, t.z), t.w, 28);
-                tile.gameObject.AddComponent<UIBob>().Init(14f, 0.6f + 0.13f * i, i * 1.3f);
-            }
+            var title = UIKit.Label(screenLayer, "Only Puzzle", 120, Ink);
+            UIKit.Place(title.rectTransform, center, center, new Vector2(0, 120), new Vector2(1200, 160));
 
-            // 가운데 카드
-            var card = UIKit.Panel(screenLayer, "Card", Color.white);
-            UIKit.Round(card, 28);
-            UIKit.Place(card.rectTransform, center, center, new Vector2(0, 0), new Vector2(1100, 650));
-            var cardShadow = card.gameObject.AddComponent<Shadow>();
-            cardShadow.effectColor = new Color(0.15f, 0.2f, 0.4f, 0.14f);
-            cardShadow.effectDistance = new Vector2(0f, -14f);
+            var sub = UIKit.Label(screenLayer, "차분하게 즐기는 퍼즐 게임", 40, Sub);
+            UIKit.Place(sub.rectTransform, center, center, new Vector2(0, 15), new Vector2(1200, 70));
 
-            // 로고: 퍼즐 조각 3개와 빈칸 1개
-            var logoFill = new[]
-            {
-                Accent,
-                new Color(0.55f, 0.45f, 0.90f, 1f),
-                new Color(0.30f, 0.75f, 0.70f, 1f),
-                new Color(Accent.r, Accent.g, Accent.b, 0.15f),
-            };
-            var logoPos = new[]
-            {
-                new Vector2(-37f, 37f), new Vector2(37f, 37f), new Vector2(-37f, -37f), new Vector2(37f, -37f),
-            };
-            for (int i = 0; i < logoPos.Length; i++)
-            {
-                UIKit.Deco(screenLayer, "Logo" + i, logoFill[i], new Vector2(logoPos[i].x, 210f + logoPos[i].y),
-                           new Vector2(64f, 64f), 0f, 14);
-            }
+            var start = UIKit.MakeButton(screenLayer, "게임 시작", 48, Accent, Color.white, OnStartPressed);
+            UIKit.Place((RectTransform)start.transform, center, center, new Vector2(0, -140), new Vector2(440, 120));
 
-            var title = UIKit.Label(screenLayer, "<color=#4073D9>Only</color> Puzzle", 140, Ink);
-            UIKit.Place(title.rectTransform, center, center, new Vector2(0, 80), new Vector2(1200, 180));
-            var titleShadow = title.gameObject.AddComponent<Shadow>();
-            titleShadow.effectColor = new Color(0.15f, 0.2f, 0.4f, 0.15f);
-            titleShadow.effectDistance = new Vector2(0f, -5f);
-
-            // 제목 밑줄
-            UIKit.Deco(screenLayer, "TitleBar", Accent, new Vector2(0, -5), new Vector2(140f, 8f), 0f, 4);
-
-            var sub = UIKit.Label(screenLayer, "차분하게 즐기는 퍼즐 게임", 44, Sub);
-            UIKit.Place(sub.rectTransform, center, center, new Vector2(0, -63), new Vector2(1200, 80));
-
-            var start = UIKit.MakeButton(screenLayer, "게임 시작", 56, Accent, Color.white, OnStartPressed);
-            UIKit.Place((RectTransform)start.transform, center, center, new Vector2(0, -195), new Vector2(560, 150));
-            var startShadow = start.gameObject.AddComponent<Shadow>();
-            startShadow.effectColor = new Color(0.15f, 0.3f, 0.7f, 0.35f);
-            startShadow.effectDistance = new Vector2(0f, -8f);
-
-            var settings = UIKit.MakeButton(screenLayer, "설정", 40, Accent, Color.white, OpenSettings);
+            var settings = UIKit.MakeButton(screenLayer, "설정", 36, Accent, Color.white, OpenSettings);
             UIKit.Place((RectTransform)settings.transform, new Vector2(1, 1), new Vector2(1, 1),
-                        new Vector2(-40, -40), new Vector2(220, 100));
-            var settingsShadow = settings.gameObject.AddComponent<Shadow>();
-            settingsShadow.effectColor = new Color(0.15f, 0.3f, 0.7f, 0.3f);
-            settingsShadow.effectDistance = new Vector2(0f, -5f);
+                        new Vector2(-40, -40), new Vector2(180, 80));
         }
 
         // ---------------------------------------------------------------- 이용약관
@@ -2502,7 +2435,7 @@ namespace OnlyPuzzle
 
             var mouseControl = new StepControl
             {
-                Name = "마우스 감도", Value = mouseSensitivity, Min = 1, Max = 100, LabelTop = 390, RowTop = 465,
+                Name = "마우스 감도", Value = mouseSensitivity, Min = 1, Max = 20, LabelTop = 390, RowTop = 465,
                 OnChanged = v => mouseSensitivity = v,
             };
 
