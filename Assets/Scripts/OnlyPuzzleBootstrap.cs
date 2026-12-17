@@ -19,7 +19,7 @@ namespace OnlyPuzzle
         [SerializeField] int startingVolume = 100;
 
         [Header("처음 마우스 감도 (1~100, 100이 보통 속도). 낮을수록 답답하다")]
-        [SerializeField] int mouseSensitivityAtStart = 1;
+        [SerializeField] int mouseSensitivityAtStart = 10;
 
         [Header("\"이미 있는 아이디입니다\"가 뜨는 서로 다른 아이디의 수 (같은 아이디는 횟수에 안 센다)")]
         [SerializeField] int idTakenIdCount = 5;
