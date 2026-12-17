@@ -1,9 +1,33 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace OnlyPuzzle
 {
+    /// <summary>장식용: 제자리에서 위아래로 천천히 둥실거린다.</summary>
+    public class UIBob : MonoBehaviour
+    {
+        RectTransform rt;
+        Vector2 basePos;
+        float amplitude, speed, phase;
+
+        public void Init(float amp, float spd, float ph)
+        {
+            rt = (RectTransform)transform;
+            basePos = rt.anchoredPosition;
+            amplitude = amp;
+            speed = spd;
+            phase = ph;
+        }
+
+        void Update()
+        {
+            if (rt == null) return;
+            rt.anchoredPosition = basePos + new Vector2(0f, Mathf.Sin(Time.unscaledTime * speed + phase) * amplitude);
+        }
+    }
+
     /// <summary>코드로 uGUI를 만들기 위한 작은 도우미 모음.</summary>
     public static class UIKit
     {
@@ -75,6 +99,61 @@ namespace OnlyPuzzle
             if (_rounded == null) _rounded = CreateRoundedSprite(CornerRadius);
             img.sprite = _rounded;
             img.type = Image.Type.Sliced;
+        }
+
+        static readonly Dictionary<int, Sprite> _roundedByRadius = new Dictionary<int, Sprite>();
+
+        /// <summary>둥글기를 직접 정하는 버전 (장식용 큰 둥근 모서리 등).</summary>
+        public static void Round(Image img, int radius)
+        {
+            Sprite sprite;
+            if (!_roundedByRadius.TryGetValue(radius, out sprite))
+            {
+                sprite = CreateRoundedSprite(radius);
+                _roundedByRadius[radius] = sprite;
+            }
+            img.sprite = sprite;
+            img.type = Image.Type.Sliced;
+        }
+
+        /// <summary>장식용 둥근 네모. 클릭을 가로채지 않고, 가운데 기준으로 놓고 기울일 수 있다.</summary>
+        public static Image Deco(Transform parent, string name, Color color, Vector2 pos, Vector2 size,
+                                 float angle, int radius)
+        {
+            var img = Panel(parent, name, color);
+            Round(img, radius);
+            img.raycastTarget = false;
+            var c = new Vector2(0.5f, 0.5f);
+            Place(img.rectTransform, c, c, pos, size);
+            img.rectTransform.localRotation = Quaternion.Euler(0f, 0f, angle);
+            return img;
+        }
+
+        static Sprite _gradient;
+
+        /// <summary>위에서 아래로 색이 변하는 배경. 한 줄짜리 그림을 화면 전체로 늘려 쓴다.</summary>
+        public static Sprite GradientSprite(Color top, Color bottom)
+        {
+            if (_gradient != null) return _gradient;
+
+            const int h = 64;
+            var tex = new Texture2D(2, h, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+            tex.wrapMode = TextureWrapMode.Clamp;
+
+            var pixels = new Color32[2 * h];
+            for (int y = 0; y < h; y++)
+            {
+                // 텍스처는 아래가 y=0
+                Color32 c = Color.Lerp(bottom, top, y / (h - 1f));
+                pixels[y * 2] = c;
+                pixels[y * 2 + 1] = c;
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply();
+            _gradient = Sprite.Create(tex, new Rect(0, 0, 2, h), new Vector2(0.5f, 0.5f), 100f);
+            return _gradient;
         }
 
         static Sprite CreateRoundedSprite(int radius)
