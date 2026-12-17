@@ -18,6 +18,9 @@ namespace OnlyPuzzle
         [Header("처음 볼륨 (0~100)")]
         [SerializeField] int startingVolume = 100;
 
+        [Header("마지막 슬라이드 퍼즐 한 변의 칸 수 (3이면 8퍼즐, 4이면 15퍼즐)")]
+        [SerializeField] int slidePuzzleSize = 3;
+
         [Header("처음 마우스 감도 (1~100, 100이 보통 속도). 낮을수록 답답하다")]
         [SerializeField] int mouseSensitivityAtStart = 10;
 
@@ -1762,7 +1765,7 @@ namespace OnlyPuzzle
                 return;
             }
 
-            ShowNotice("설문 제출이 완료되었습니다.\n(답변이 너무 길어 일부만 저장되었습니다)", ShowGamePlaceholder);
+            ShowNotice("설문 제출이 완료되었습니다.\n(답변이 너무 길어 일부만 저장되었습니다)", ShowFinalCountdown);
         }
 
         /// <summary>맨 위 문항부터 보면서, 처음 걸린 문제 하나만 알려 준다. (입력한 답은 지우지 않는다)</summary>
@@ -2155,7 +2158,18 @@ namespace OnlyPuzzle
             return btn;
         }
 
-        void ShowGamePlaceholder()
+        // ---------------------------------------------------------------- 마지막: 카운트다운 + 슬라이드 퍼즐
+
+        // 슬라이드 퍼즐 상태
+        int[] slideTiles;            // 칸마다 들어 있는 숫자 (0이 빈칸)
+        Button[] slideButtons;       // 숫자(1~)별 버튼
+        Text slideMoveText;
+        RectTransform slideBoard;
+        int slideMoves;
+        bool slideSolved;
+
+        /// <summary>퍼즐로 넘어가기 전에 5 4 3 2 1 을 크게 보여 준다.</summary>
+        void ShowFinalCountdown()
         {
             CloseModal();
             UIKit.Clear(screenLayer);
@@ -2166,13 +2180,156 @@ namespace OnlyPuzzle
             var bg = UIKit.Panel(screenLayer, "Background", Bg);
             UIKit.Stretch(bg.rectTransform);
 
-            var t = UIKit.Label(screenLayer, "퍼즐 화면은 아직 준비 중입니다.", 64, Ink);
-            UIKit.Place(t.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                        new Vector2(0, 100), new Vector2(1500, 150));
+            var sub = UIKit.Label(screenLayer, "마지막 퍼즐이 곧 시작됩니다", 56, Sub);
+            UIKit.PlaceTopLeft(sub.rectTransform, 360, 200, 1200, 100);
 
-            var back = UIKit.MakeButton(screenLayer, "처음으로", 48, Accent, Color.white, ShowMainMenu);
-            UIKit.Place((RectTransform)back.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                        new Vector2(0, -80), new Vector2(480, 130));
+            var number = UIKit.Label(screenLayer, "5", 420, Ink);
+            UIKit.PlaceTopLeft(number.rectTransform, 660, 340, 600, 520);
+
+            StartCoroutine(FinalCountdownRoutine(number));
+        }
+
+        IEnumerator FinalCountdownRoutine(Text number)
+        {
+            for (int n = 5; n >= 1; n--)
+            {
+                if (number == null) yield break;     // 그 사이 화면이 바뀌었으면 그만둔다
+                number.text = n.ToString();
+                yield return new WaitForSeconds(1f);
+            }
+
+            if (number == null) yield break;
+            ShowSlidePuzzle();
+        }
+
+        void ShowSlidePuzzle()
+        {
+            CloseModal();
+            UIKit.Clear(screenLayer);
+            noticeButton = null;
+            noticeLabel = null;
+            termsScroll = null;
+
+            int n = Mathf.Clamp(slidePuzzleSize, 2, 6);
+            int total = n * n;
+
+            // 정답 상태에서 빈칸을 무작위로 움직여 섞는다. (이렇게 하면 항상 풀 수 있다)
+            slideTiles = new int[total];
+            do
+            {
+                for (int i = 0; i < total - 1; i++) slideTiles[i] = i + 1;
+                slideTiles[total - 1] = 0;
+
+                int empty = total - 1;
+                int prev = -1;
+                var options = new int[4];
+                for (int step = 0; step < total * 40; step++)
+                {
+                    int count = 0;
+                    int r = empty / n, c = empty % n;
+                    if (r > 0) options[count++] = empty - n;
+                    if (r < n - 1) options[count++] = empty + n;
+                    if (c > 0) options[count++] = empty - 1;
+                    if (c < n - 1) options[count++] = empty + 1;
+
+                    int pick;
+                    do { pick = options[Random.Range(0, count)]; } while (pick == prev && count > 1);
+
+                    slideTiles[empty] = slideTiles[pick];
+                    slideTiles[pick] = 0;
+                    prev = empty;
+                    empty = pick;
+                }
+            } while (IsSlideSolved());
+
+            slideMoves = 0;
+            slideSolved = false;
+
+            var bg = UIKit.Panel(screenLayer, "Background", Bg);
+            UIKit.Stretch(bg.rectTransform);
+
+            var title = UIKit.Label(screenLayer, "마지막 퍼즐", 72, Ink);
+            UIKit.PlaceTopLeft(title.rectTransform, 360, 30, 1200, 110);
+
+            const float boardSize = 780f;
+            var boardBg = UIKit.Panel(screenLayer, "Board", BarBg);
+            slideBoard = boardBg.rectTransform;
+            UIKit.PlaceTopLeft(slideBoard, (1920f - boardSize) / 2f, 160, boardSize, boardSize);
+
+            slideButtons = new Button[total];
+            float gap = 12f;
+            float tile = (boardSize - gap * (n + 1)) / n;
+            int fontSize = Mathf.RoundToInt(tile * 0.45f);
+            for (int v = 1; v < total; v++)
+            {
+                int value = v;
+                var btn = UIKit.MakeButton(slideBoard, v.ToString(), fontSize, Accent, Color.white,
+                                           () => OnSlideTilePressed(value));
+                UIKit.PlaceTopLeft((RectTransform)btn.transform, 0, 0, tile, tile);
+                slideButtons[v] = btn;
+            }
+
+            slideMoveText = UIKit.Label(screenLayer, "", 48, Sub);
+            UIKit.PlaceTopLeft(slideMoveText.rectTransform, 360, 960, 1200, 90);
+
+            RefreshSlideBoard();
+        }
+
+        bool IsSlideSolved()
+        {
+            int total = slideTiles.Length;
+            for (int i = 0; i < total - 1; i++)
+                if (slideTiles[i] != i + 1) return false;
+            return true;
+        }
+
+        void RefreshSlideBoard()
+        {
+            int n = Mathf.RoundToInt(Mathf.Sqrt(slideTiles.Length));
+            const float boardSize = 780f;
+            float gap = 12f;
+            float tile = (boardSize - gap * (n + 1)) / n;
+
+            for (int i = 0; i < slideTiles.Length; i++)
+            {
+                int v = slideTiles[i];
+                if (v == 0) continue;
+                int r = i / n, c = i % n;
+                UIKit.PlaceTopLeft((RectTransform)slideButtons[v].transform,
+                                   gap + c * (tile + gap), gap + r * (tile + gap), tile, tile);
+            }
+
+            slideMoveText.text = "움직인 횟수: " + slideMoves;
+        }
+
+        void OnSlideTilePressed(int value)
+        {
+            if (slideSolved) return;
+
+            int n = Mathf.RoundToInt(Mathf.Sqrt(slideTiles.Length));
+            int index = System.Array.IndexOf(slideTiles, value);
+            int empty = System.Array.IndexOf(slideTiles, 0);
+
+            int dr = Mathf.Abs(index / n - empty / n);
+            int dc = Mathf.Abs(index % n - empty % n);
+            if (dr + dc != 1) return;                 // 빈칸 바로 옆 칸만 움직인다
+
+            slideTiles[empty] = value;
+            slideTiles[index] = 0;
+            slideMoves++;
+            RefreshSlideBoard();
+
+            if (IsSlideSolved())
+            {
+                slideSolved = true;
+                StartCoroutine(SlideCleared());
+            }
+        }
+
+        IEnumerator SlideCleared()
+        {
+            yield return new WaitForSeconds(0.5f);
+            ShowNotice("퍼즐 완료!\n" + slideMoves + "번 만에 맞췄습니다.", ShowMainMenu);
         }
 
         // ---------------------------------------------------------------- 게임 시작 확인창
