@@ -40,7 +40,7 @@ namespace OnlyPuzzle
         [SerializeField] int loadingFailTimes = 1;
 
         [Header("개인정보 동의 목록 스크롤 속도 (작을수록 답답하다)")]
-        [SerializeField] float consentScrollSensitivity = 20f;
+        [SerializeField] float consentScrollSensitivity = 48f;
 
         [Header("광고 길이(초). 1번 광고를 끝까지 보면 바로 2번 광고가 나온다")]
         [SerializeField] float adOneSeconds = 60f;
@@ -51,10 +51,10 @@ namespace OnlyPuzzle
         [SerializeField] float adTwoSkipAt = 20f;
 
         [Header("설문조사 목록 스크롤 속도 (작을수록 답답하다)")]
-        [SerializeField] float surveyScrollSensitivity = 40f;
+        [SerializeField] float surveyScrollSensitivity = 96f;
 
         [Header("약관 스크롤 속도 (작을수록 답답하다)")]
-        [SerializeField] float termsScrollSensitivity = 4f;
+        [SerializeField] float termsScrollSensitivity = 9.6f;
 
         static readonly string[] StartMessages =
         {
