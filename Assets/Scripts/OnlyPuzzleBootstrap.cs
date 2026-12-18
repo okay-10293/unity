@@ -21,9 +21,20 @@ namespace OnlyPuzzle
         [Header("마지막 슬라이드 퍼즐 한 변의 칸 수 (3이면 8퍼즐, 4이면 15퍼즐)")]
         [SerializeField] int slidePuzzleSize = 3;
 
-        // 처음 마우스 감도 (1~20, 1칸 = 보통 속도의 5%, 20이 보통 속도). 낮을수록 답답하다.
+        // 처음 마우스 감도 (실제 속도 %, 100이 보통 속도). 낮을수록 답답하다.
         // 씬에 저장된 옛 값에 덮어쓰이지 않도록 인스펙터 값이 아니라 코드 상수로 둔다.
-        const int MouseSensitivityAtStart = 1;
+        const int MouseSensitivityAtStart = 2;
+
+        // 설정창에서 올릴 수 있는 감도 단계 (실제 %): 2 -> 5(첫 +3) -> 10 -> 15 ... -> 100 (이후 5씩)
+        // 화면 표기는 (실제 % - MouseSensitivityAtStart) 라서 처음엔 0, 그다음 3, 8, 13 ... 으로 보인다.
+        static readonly int[] MouseSensitivityLevels = BuildMouseSensitivityLevels();
+
+        static int[] BuildMouseSensitivityLevels()
+        {
+            var list = new System.Collections.Generic.List<int> { MouseSensitivityAtStart };
+            for (int v = 5; v <= 100; v += 5) list.Add(v);
+            return list.ToArray();
+        }
 
         [Header("\"이미 있는 아이디입니다\"가 뜨는 서로 다른 아이디의 수 (같은 아이디는 횟수에 안 센다)")]
         [SerializeField] int idTakenIdCount = 5;
@@ -207,7 +218,7 @@ namespace OnlyPuzzle
         int volume;
 
         // 설정창 요소
-        int mouseSensitivity;                 // 가짜 커서의 속도 (1~20) - 매번 켤 때마다 낮게 시작한다
+        int mouseSensitivity;                 // 가짜 커서의 속도 (실제 %, 2~100) - 매번 켤 때마다 낮게 시작한다
         VirtualCursorInput virtualCursorInput;
         VirtualCursor virtualCursor;
 
@@ -312,12 +323,12 @@ namespace OnlyPuzzle
             ApplyVolume();
 
             // 시작하자마자 마우스가 답답하다 (감도는 저장하지 않는다)
-            mouseSensitivity = Mathf.Clamp(MouseSensitivityAtStart, 1, 20);
+            mouseSensitivity = Mathf.Clamp(MouseSensitivityAtStart, 1, 100);
             if (virtualCursorInput != null)
             {
                 virtualCursor = new GameObject("VirtualCursor").AddComponent<VirtualCursor>();
-                virtualCursor.Init(virtualCursorInput, () => mouseSensitivity / 20f);
-                Debug.Log("[OnlyPuzzle] 가짜 마우스 커서 켜짐 (감도 " + mouseSensitivity + " / 20)");
+                virtualCursor.Init(virtualCursorInput, () => mouseSensitivity / 100f);
+                Debug.Log("[OnlyPuzzle] 가짜 마우스 커서 켜짐 (감도 " + mouseSensitivity + "%)");
             }
             else
             {
@@ -2397,6 +2408,8 @@ namespace OnlyPuzzle
         {
             public string Name;
             public int Value, Min, Max;
+            public int[] Levels;                // 있으면 1씩이 아니라 이 단계들을 따라 움직인다 (Value는 실제 값)
+            public int DisplayOffset;           // 화면에는 (Value - DisplayOffset)으로 표기
             public float LabelTop, RowTop;      // 설정 상자 위쪽에서 떨어진 거리
             public System.Action<int> OnChanged;
 
@@ -2435,7 +2448,9 @@ namespace OnlyPuzzle
 
             var mouseControl = new StepControl
             {
-                Name = "마우스 감도", Value = mouseSensitivity, Min = 1, Max = 20, LabelTop = 390, RowTop = 465,
+                Name = "마우스 감도", Value = mouseSensitivity, Min = MouseSensitivityAtStart, Max = 100,
+                Levels = MouseSensitivityLevels, DisplayOffset = MouseSensitivityAtStart,
+                LabelTop = 390, RowTop = 465,
                 OnChanged = v => mouseSensitivity = v,
             };
 
@@ -2490,7 +2505,17 @@ namespace OnlyPuzzle
 
         void OnStepClicked(StepControl c, int delta)
         {
-            c.Value = Mathf.Clamp(c.Value + delta, c.Min, c.Max);
+            if (c.Levels != null)
+            {
+                int index = System.Array.IndexOf(c.Levels, c.Value);
+                if (index < 0) index = 0;
+                index = Mathf.Clamp(index + delta, 0, c.Levels.Length - 1);
+                c.Value = c.Levels[index];
+            }
+            else
+            {
+                c.Value = Mathf.Clamp(c.Value + delta, c.Min, c.Max);
+            }
             if (c.OnChanged != null) c.OnChanged(c.Value);
             RefreshStep(c);
 
@@ -2512,8 +2537,10 @@ namespace OnlyPuzzle
 
         void RefreshStep(StepControl c)
         {
-            c.ValueText.text = $"{c.Name}  {c.Value} / {c.Max}";
-            c.Fill.anchorMax = new Vector2(c.Value / (float)c.Max, 1f);
+            int shown = c.Value - c.DisplayOffset;
+            int shownMax = c.Max - c.DisplayOffset;
+            c.ValueText.text = $"{c.Name}  {shown} / {shownMax}";
+            c.Fill.anchorMax = new Vector2(shown / (float)shownMax, 1f);
         }
 
         void ApplyVolume()
