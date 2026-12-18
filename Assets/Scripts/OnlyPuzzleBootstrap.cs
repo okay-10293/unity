@@ -26,7 +26,7 @@ namespace OnlyPuzzle
         const int MouseSensitivityAtStart = 2;
 
         // 설정창에서 올릴 수 있는 감도 단계 (실제 %): 2 -> 5(첫 +3) -> 10 -> 15 ... -> 100 (이후 5씩)
-        // 화면 표기는 (실제 % - MouseSensitivityAtStart) 라서 처음엔 0, 그다음 3, 8, 13 ... 으로 보인다.
+        // 화면 표기는 단계 번호라서 0 ~ 20 으로 보인다 (0 = 실제 2%, 20 = 실제 100%).
         static readonly int[] MouseSensitivityLevels = BuildMouseSensitivityLevels();
 
         static int[] BuildMouseSensitivityLevels()
@@ -2409,7 +2409,6 @@ namespace OnlyPuzzle
             public string Name;
             public int Value, Min, Max;
             public int[] Levels;                // 있으면 1씩이 아니라 이 단계들을 따라 움직인다 (Value는 실제 값)
-            public int DisplayOffset;           // 화면에는 (Value - DisplayOffset)으로 표기
             public float LabelTop, RowTop;      // 설정 상자 위쪽에서 떨어진 거리
             public System.Action<int> OnChanged;
 
@@ -2449,7 +2448,7 @@ namespace OnlyPuzzle
             var mouseControl = new StepControl
             {
                 Name = "마우스 감도", Value = mouseSensitivity, Min = MouseSensitivityAtStart, Max = 100,
-                Levels = MouseSensitivityLevels, DisplayOffset = MouseSensitivityAtStart,
+                Levels = MouseSensitivityLevels,
                 LabelTop = 390, RowTop = 465,
                 OnChanged = v => mouseSensitivity = v,
             };
@@ -2537,8 +2536,12 @@ namespace OnlyPuzzle
 
         void RefreshStep(StepControl c)
         {
-            int shown = c.Value - c.DisplayOffset;
-            int shownMax = c.Max - c.DisplayOffset;
+            int shown = c.Value, shownMax = c.Max;
+            if (c.Levels != null)
+            {
+                shown = Mathf.Max(0, System.Array.IndexOf(c.Levels, c.Value));   // 단계 번호로 표기
+                shownMax = c.Levels.Length - 1;
+            }
             c.ValueText.text = $"{c.Name}  {shown} / {shownMax}";
             c.Fill.anchorMax = new Vector2(shown / (float)shownMax, 1f);
         }
