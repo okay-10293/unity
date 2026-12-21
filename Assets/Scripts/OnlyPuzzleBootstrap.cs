@@ -358,6 +358,45 @@ namespace OnlyPuzzle
             }
         }
 
+        // ---------------------------------------------------------------- 배경음악
+
+        // Assets/Resources/Music/ 의 wav 를 화면마다 바꿔 튼다. 같은 곡이면 끊지 않고 이어서 튼다.
+        // 볼륨은 설정의 볼륨(AudioListener.volume)을 그대로 따른다.
+        AudioSource musicSource;
+        string musicName;
+        float nextMusicDelay;
+
+        void PlayMusic(string clipName)
+        {
+            if (musicName == clipName) return;
+            if (musicSource == null)
+            {
+                musicSource = gameObject.AddComponent<AudioSource>();
+                musicSource.loop = true;
+                musicSource.playOnAwake = false;
+            }
+
+            var clip = Resources.Load<AudioClip>("Music/" + clipName);
+            if (clip == null)
+            {
+                Debug.LogWarning("[OnlyPuzzle] 음악을 찾을 수 없습니다: Resources/Music/" + clipName);
+                return;
+            }
+
+            musicName = clipName;
+            musicSource.Stop();
+            musicSource.clip = clip;
+            if (nextMusicDelay > 0f) musicSource.PlayDelayed(nextMusicDelay);
+            else musicSource.Play();
+            nextMusicDelay = 0f;
+        }
+
+        void StopMusic()
+        {
+            if (musicSource != null) musicSource.Stop();
+            musicName = null;
+        }
+
         // ---------------------------------------------------------------- 기본 세팅
 
         void EnsureCamera()
@@ -433,6 +472,7 @@ namespace OnlyPuzzle
         void ShowMainMenu()
         {
             CloseModal();
+            PlayMusic("main_calm");
             UIKit.Clear(screenLayer);
             noticeButton = null;
             noticeLabel = null;
@@ -463,6 +503,7 @@ namespace OnlyPuzzle
         void ShowTerms()
         {
             CloseModal();
+            PlayMusic("main_calm");
             UIKit.Clear(screenLayer);
 
             var bg = UIKit.Panel(screenLayer, "Background", Bg);
@@ -589,6 +630,7 @@ namespace OnlyPuzzle
         void ShowPrivacyConsent()
         {
             CloseModal();
+            PlayMusic("main_calm");
             UIKit.Clear(screenLayer);
             noticeButton = null;
             noticeLabel = null;
@@ -767,6 +809,7 @@ namespace OnlyPuzzle
         void ShowServiceConsent()
         {
             CloseModal();
+            PlayMusic("main_calm");
             UIKit.Clear(screenLayer);
             noticeButton = null;
             noticeLabel = null;
@@ -868,6 +911,7 @@ namespace OnlyPuzzle
         void ShowSignUp()
         {
             CloseModal();
+            PlayMusic("waiting_bossa");
             UIKit.Clear(screenLayer);
             noticeButton = null;
             noticeLabel = null;
@@ -990,6 +1034,7 @@ namespace OnlyPuzzle
         void ShowLogin()
         {
             CloseModal();
+            PlayMusic("waiting_bossa");
             UIKit.Clear(screenLayer);
             noticeButton = null;
             noticeLabel = null;
@@ -1057,6 +1102,7 @@ namespace OnlyPuzzle
         void ShowNickname()
         {
             CloseModal();
+            PlayMusic("waiting_bossa");
             UIKit.Clear(screenLayer);
             nickTries = 0;
             nickTakenShown = 0;
@@ -1133,6 +1179,7 @@ namespace OnlyPuzzle
         void ShowCaptcha()
         {
             CloseModal();
+            PlayMusic("waiting_bossa");
             UIKit.Clear(screenLayer);
             captchaFakeFails = 0;
             captchaWrongCount = 0;
@@ -1166,6 +1213,7 @@ namespace OnlyPuzzle
         void ShowCaptchaChallenge()
         {
             CloseModal();
+            PlayMusic("waiting_bossa");
             UIKit.Clear(screenLayer);
 
             var bg = UIKit.Panel(screenLayer, "Background", Bg);
@@ -1317,6 +1365,7 @@ namespace OnlyPuzzle
         void ShowServerSelect()
         {
             CloseModal();
+            PlayMusic("waiting_bossa");
             UIKit.Clear(screenLayer);
 
             if (serverAnswer == 0) serverAnswer = Random.Range(1, 1001);
@@ -1416,6 +1465,7 @@ namespace OnlyPuzzle
         void ShowSecurityKeypad()
         {
             CloseModal();
+            PlayMusic("waiting_bossa");
             UIKit.Clear(screenLayer);
             noticeButton = null;
             noticeLabel = null;
@@ -1601,6 +1651,7 @@ namespace OnlyPuzzle
         void ShowSurvey()
         {
             CloseModal();
+            PlayMusic("waiting_bossa");
             UIKit.Clear(screenLayer);
             noticeButton = null;
             noticeLabel = null;
@@ -1854,6 +1905,7 @@ namespace OnlyPuzzle
         void ShowAds()
         {
             CloseModal();
+            PlayMusic("ad_annoying");
             UIKit.Clear(screenLayer);
             noticeButton = null;
             noticeLabel = null;
@@ -2073,6 +2125,7 @@ namespace OnlyPuzzle
         void ShowLoading()
         {
             CloseModal();
+            PlayMusic("waiting_bossa");
             UIKit.Clear(screenLayer);
 
             var bg = UIKit.Panel(screenLayer, "Background", Bg);
@@ -2129,8 +2182,10 @@ namespace OnlyPuzzle
             statusText.text = "네트워크 연결이 지연되고 있습니다...";
 
             yield return new WaitForSeconds(6f);
+            StopMusic();                // 연결이 끊기는 순간 음악도 뚝
             ShowNotice("연결이 끊겼습니다.", () =>
             {
+                nextMusicDelay = 2f;    // 2초 정적 뒤 메인 음악이 처음부터 다시
                 disconnectCount++;      // 가입한 계정(registeredId/Pw)은 그대로 둔다
                 ShowMainMenu();
             });
@@ -2190,6 +2245,7 @@ namespace OnlyPuzzle
         void ShowFinalCountdown()
         {
             CloseModal();
+            PlayMusic("waiting_bossa");
             UIKit.Clear(screenLayer);
             noticeButton = null;
             noticeLabel = null;
@@ -2223,6 +2279,7 @@ namespace OnlyPuzzle
         void ShowSlidePuzzle()
         {
             CloseModal();
+            PlayMusic("waiting_bossa");
             UIKit.Clear(screenLayer);
             noticeButton = null;
             noticeLabel = null;
